@@ -1,17 +1,31 @@
 {
+  "id": "/Mirzapur-Mandal-App/",
   "name": "Mirzapur Mandal App",
   "short_name": "MM App",
   "description": "District Management System",
-  "start_url": "index.html?v=6",
+  "start_url": "/Mirzapur-Mandal-App/index.html",
+  "scope": "/Mirzapur-Mandal-App/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#0088cc",
   "icons": [
     {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
