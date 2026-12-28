@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Mirzapur Mandal App</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge -->
+  <script src="./core/rpc-bridge.js"></script>
+  <style id="coreStyles">
+    .hidden { display: none !important; }
+    * { box-sizing: border-box; }
+    html, body { font-family: 'Segoe UI', sans-serif; background: #f4f7f9; margin: 0; padding: 0; overflow-x: hidden !important; width: 100%; max-width: 100vw; position: relative; }
+    .swal2-popup { max-width: 90vw !important; width: 350px !important; box-sizing: border-box !important; border-radius: 15px !important; overflow: hidden !important; }
+    .swal2-input { max-width: 85% !important; box-sizing: border-box !important; margin-left: auto !important; margin-right: auto !important; }
+    .header { background: #0088cc; color: white; padding: 12px 15px; font-weight: bold; position: sticky; top: 0; z-index: 9999; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    .header.attendance-header { background: #27ae60; }
+    .header.social-header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .header.plugin-header { background: linear-gradient(135deg, #0088cc 0%, #00b09b 100%); }
+    .logout-icon { color: white; font-size: 20px; cursor: pointer; padding: 5px; }
+    .container { padding: 15px 15px 60px 15px; max-width: 500px; margin: auto; }
+    .card { background: white; border-radius: 20px; padding: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); text-align: center; position: relative; }
+    #loaderOverlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.85); display: flex; justify-content: center; align-items: center; z-index: 9999999; flex-direction: column; pointer-events: auto; }
+    .spinner { border: 5px solid #f3f3f3; border-top: 5px solid #0088cc; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+    #loaderText { color: #004d99; font-weight: bold; margin-top: 15px; font-size: 16px; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    input, select, button { width: 100%; padding: 14px; margin: 10px 0; border-radius: 12px; border: 1.5px solid #ddd; font-size: 14px; box-sizing: border-box; }
+    button { cursor: pointer; }
+    .menu-btn { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 15px; font-weight: bold; border: none; font-size: 14px; transition: transform 0.2s; }
+    .menu-btn:active { transform: scale(0.98); }
+    .sub-ext-badge { margin-left: auto; background: #e3f2fd; color: #0088cc; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 50px; }
+    #gwGlobalToast { position: fixed; top: 66px; left: 50%; transform: translate3d(-50%, -14px, 0); background: linear-gradient(135deg, #0f172a, #1d4ed8); color: #ffffff; padding: 10px 18px; border-radius: 50px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 24px rgba(29, 78, 216, 0.35); z-index: 99999999; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; will-change: transform, opacity; }
+    #gwGlobalToast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
+    #gwBackToast { position: fixed; bottom: 26px; left: 50%; transform: translate3d(-50%, 16px, 0); background: rgba(15, 23, 42, 0.94); color: #ffffff; padding: 10px 18px; border-radius: 50px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35); z-index: 99999999; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
+    #gwBackToast.show { opacity: 1; transform: translate3d(-50%, 0, 0); }
+
+    /* 🔐 Dual-Channel OTP & Dedicated Forgot PIN UI */
+    .otp-ch-grid { display: flex; gap: 10px; margin: 10px 0 6px 0; }
+    .otp-ch-btn { flex: 1; margin: 0 !important; padding: 11px 8px !important; border-radius: 12px !important; border: 2px solid #cbd5e1 !important; background: #f8fafc !important; color: #334155 !important; font-weight: 800 !important; font-size: 13px !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; transition: all 0.2s ease; }
+    .otp-ch-btn i { font-size: 19px; }
+    .otp-ch-btn small { font-size: 10.5px; font-weight: 600; color: #64748b; word-break: break-all; }
+    .otp-ch-btn.active-wa { background: #ecfdf5 !important; border-color: #10b981 !important; color: #047857 !important; box-shadow: 0 4px 12px rgba(16,185,129,0.20); }
+    .otp-ch-btn.active-wa small { color: #059669; }
+    .otp-ch-btn.active-em { background: #eff6ff !important; border-color: #2563eb !important; color: #1d4ed8 !important; box-shadow: 0 4px 12px rgba(37,99,235,0.20); }
+    .otp-ch-btn.active-em small { color: #2563eb; }
+    .otp-ch-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .otp-reason-box { background: #fffbeb; border: 1.5px solid #fcd34d; color: #92400e; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; font-weight: 700; margin-bottom: 12px; text-align: left; line-height: 1.45; }
+    .otp-sent-banner { background: #ecfdf5; border: 1.5px solid #6ee7b7; color: #065f46; border-radius: 11px; padding: 9px 11px; font-size: 12px; font-weight: 700; margin: 10px 0 4px 0; line-height: 1.45; }
+    .otp-timer-note { font-size: 12px; font-weight: 700; color: #b45309; margin: 4px 0 6px 0; min-height: 18px; }
+    .auth-back-link { display: inline-flex; align-items: center; gap: 6px; color: #475569; font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 12px; }
+    .auth-back-link:hover { color: #0088cc; }
+  </style>
+</head>
+<body onload="checkAuth()">
+  <div id="loaderOverlay"><div class="spinner"></div><p id="loaderText">लोड हो रहा है...</p></div>
+  <div id="gwGlobalToast"></div>
+  <div id="gwBackToast"></div>
+
+  <!-- 🚀 1. SECURE LOGIN GATEWAY -->
+  <div id="loginPage" class="container hidden" style="margin-top:60px;">
+    <div class="card" style="display:block !important; text-align:center !important;">
+      <h3 style="color:#0088cc; font-size:24px; margin-bottom:22px;">Login Mirzapur Mandal</h3>
+      <input type="text" id="uMob" placeholder="Mobile Number or Email" autocomplete="off" onkeydown="if(event.key==='Enter') handleLogin()">
+      <input type="password" id="uPin" placeholder="PIN" autocomplete="new-password" onkeydown="if(event.key==='Enter') handleLogin()">
+      <button type="button" onclick="handleLogin()" style="background:#0088cc; color:white; font-weight:bold; border:none; font-size:15px; letter-spacing:1px;">VERIFY ACCESS</button>
+      <p onclick="openForgotPage()" style="color:#0088cc; font-size:13.5px; cursor:pointer; text-align:right; margin-top:8px; font-weight:bold;">Forgot PIN?</p>
+    </div>
+  </div>
+
+  <!-- 🔑 2. DEDICATED FORGOT PIN PAGE (WhatsApp & Email OTP Selector + Live Multi-Hour/Day Countdown) -->
+  <div id="forgotPage" class="container hidden" style="margin-top:45px;">
+    <div class="card" style="display:block !important; text-align:center !important;">
+      <div style="font-size:34px; color:#0088cc; margin-bottom:6px;"><i class="fa-solid fa-key"></i></div>
+      <h3 style="color:#0f172a; font-size:21px; margin:0 0 6px 0;">Forgot / Reset PIN</h3>
+      <p style="font-size:12.5px; color:#64748b; margin:0 0 16px 0; font-weight:600;">अपना रजिस्टर मोबाइल नंबर या ईमेल डालें और OTP का माध्यम चुनें:</p>
+
+      <input type="text" id="fpMob" placeholder="Mobile Number or Email" autocomplete="off" onkeydown="if(event.key==='Enter') sendForgotOtp()">
+
+      <div style="text-align:left; font-size:11.5px; font-weight:800; color:#475569; margin:4px 0 2px 4px;">OTP प्राप्त करने का माध्यम चुनें:</div>
+      <div class="otp-ch-grid">
+        <button type="button" id="fpChWa" class="otp-ch-btn active-wa" onclick="selectForgotChannel('whatsapp')">
+          <i class="fa-brands fa-whatsapp"></i>
+          <span>WhatsApp</span>
+        </button>
+        <button type="button" id="fpChEm" class="otp-ch-btn" onclick="selectForgotChannel('email')">
+          <i class="fa-solid fa-envelope"></i>
+          <span>Email</span>
+        </button>
+      </div>
+
+      <button type="button" id="fpSendBtn" onclick="sendForgotOtp()" style="background:linear-gradient(135deg, #10b981, #059669); color:white; font-weight:bold; border:none; font-size:15px;">
+        <i class="fa-solid fa-paper-plane"></i> SEND OTP
+      </button>
+      <div id="fpTimerNote" class="otp-timer-note"></div>
+
+      <div id="fpVerifySection" class="hidden" style="margin-top:8px; padding-top:12px; border-top:1.5px dashed #cbd5e1;">
+        <div id="fpSentBanner" class="otp-sent-banner">OTP भेज दिया गया है! नीचे OTP और नया पिन भरें।</div>
+        <input type="number" id="fpOTP" inputmode="numeric" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') handleReset()">
+        <input type="password" id="fpNewPin" placeholder="Set New PIN (Min 4 Characters)" autocomplete="new-password" onkeydown="if(event.key==='Enter') handleReset()">
+        <button type="button" onclick="handleReset()" style="background:linear-gradient(135deg, #0284c7, #2563eb); color:white; font-weight:bold; border:none; font-size:15px;">
+          <i class="fa-solid fa-circle-check"></i> VERIFY & RESET PIN
+        </button>
+      </div>
+
+      <div class="auth-back-link" onclick="backToLoginPage()"><i class="fa-solid fa-arrow-left"></i> लॉगिन पेज पर वापस जाएँ</div>
+    </div>
+  </div>
+
+  <!-- 🛡️ 3. NEW DEVICE / SUSPICIOUS LOGIN OTP VERIFICATION PAGE -->
+  <div id="loginOtpPage" class="container hidden" style="margin-top:45px;">
+    <div class="card" style="display:block !important; text-align:center !important;">
+      <div style="font-size:36px; color:#2563eb; margin-bottom:6px;"><i class="fa-solid fa-shield-halved"></i></div>
+      <h3 style="color:#0f172a; font-size:20px; margin:0 0 10px 0;">सुरक्षा सत्यापन (Login OTP)</h3>
+      <div id="lchReasonBox" class="otp-reason-box"></div>
+
+      <div style="text-align:left; font-size:11.5px; font-weight:800; color:#475569; margin:4px 0 2px 4px;">OTP किस माध्यम से लेना चाहते हैं?</div>
+      <div class="otp-ch-grid">
+        <button type="button" id="lchChWa" class="otp-ch-btn active-wa" onclick="selectLoginOtpChannel('whatsapp')">
+          <i class="fa-brands fa-whatsapp"></i>
+          <span>WhatsApp</span>
+          <small id="lchMaskedPhone"></small>
+        </button>
+        <button type="button" id="lchChEm" class="otp-ch-btn" onclick="selectLoginOtpChannel('email')">
+          <i class="fa-solid fa-envelope"></i>
+          <span>Email</span>
+          <small id="lchMaskedEmail"></small>
+        </button>
+      </div>
+
+      <button type="button" id="lchSendBtn" onclick="sendLoginOtpNow()" style="background:linear-gradient(135deg, #10b981, #059669); color:white; font-weight:bold; border:none; font-size:15px;">
+        <i class="fa-solid fa-paper-plane"></i> SEND OTP
+      </button>
+      <div id="lchTimerNote" class="otp-timer-note"></div>
+
+      <div id="lchVerifyBox" class="hidden" style="margin-top:8px; padding-top:12px; border-top:1.5px dashed #cbd5e1;">
+        <div id="lchSentBanner" class="otp-sent-banner"></div>
+        <input type="number" id="lchOtpInput" inputmode="numeric" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') verifyLoginChallenge()">
+        <button type="button" onclick="verifyLoginChallenge()" style="background:linear-gradient(135deg, #0284c7, #4f46e5); color:white; font-weight:bold; border:none; font-size:15px;">
+          <i class="fa-solid fa-shield-check"></i> VERIFY & LOGIN
+        </button>
+      </div>
+
+      <div class="auth-back-link" onclick="backToLoginPage()"><i class="fa-solid fa-arrow-left"></i> लॉगिन पेज पर वापस जाएँ</div>
+    </div>
+  </div>
+
+  <!-- 🚀 DYNAMIC SMART MENU -->
+  <div id="dynamicMenu" class="container hidden" style="margin-top:50px;">
+    <div class="card" style="display:block !important; text-align:center !important;">
+      <h3 style="color:#333; margin-bottom:5px;">Welcome, <span id="dmUserName" style="color:#0088cc;"></span>!</h3>
+      <p style="font-size:12px; color:#777; margin-bottom:25px; font-weight:bold;">कृपया अपना पोर्टल चुनें:</p>
+      <div id="dynamicButtons"></div>
+      <button type="button" onclick="logout()" style="background:transparent; color:#dc3545; border:1.5px solid #dc3545; margin-top:20px; font-weight:bold; display:block !important; width:100% !important;"><i class="fa-solid fa-power-off"></i> LOGOUT</button>
+    </div>
+  </div>
+
+  <!-- 🚀 PANEL WRAPPERS -->
+  <div id="attendanceDashboard" class="hidden">
+    <div class="header attendance-header">
+      <span id="attDashHeader">SATSANG ATTENDANCE</span>
+      <i class="fa-solid fa-power-off logout-icon" onclick="logout()"></i>
+    </div>
+    <div class="container" style="text-align:center; margin-top:20px; padding-bottom: 80px;"></div>
+  </div>
+
+  <div id="socialDashboard" class="hidden">
+    <div id="socialContentWrapper" style="width:100%; margin:0; padding-bottom:80px;"></div>
+  </div>
+
+  <!-- 🔌 UNIVERSAL PLUG-AND-PLAY TOP-LEVEL MODULE WRAPPER -->
+  <div id="customPluginDashboard" class="hidden">
+    <div id="customPluginHeader" class="header plugin-header">
+      <span id="pluginDashHeader">CUSTOM MODULE</span>
+      <i class="fa-solid fa-power-off logout-icon" onclick="logout()"></i>
+    </div>
+    <div id="customPluginContentWrapper" style="width:100%; margin:0; padding-bottom:80px;"></div>
+  </div>
+
+  <!-- 🧩 UNIVERSAL SUB-FEATURE EXTENSION VIEW -->
+  <div id="subExtDashboard" class="hidden">
+    <div id="subExtHeader" class="header">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <i id="backBtnSubExt" class="fa-solid fa-arrow-left" onclick="closePanelExtension()" style="cursor:pointer; font-size:18px;" title="वापस"></i>
+        <span id="subExtDashHeader">EXTENSION</span>
+      </div>
+      <i class="fa-solid fa-power-off logout-icon" onclick="logout()" title="Logout"></i>
+    </div>
+    <div id="subExtContentWrapper" style="width:100%; margin:0; padding-bottom:80px;"></div>
+  </div>
+
+  <div id="userDashboardWrapper" class="hidden"></div>
+  <div id="adminDashboardWrapper" class="hidden"></div>
+
+  <script>
+    // 🚀 BACKGROUND TRACKING
+    window.clientNetwork = { ip: "Unknown", loc: "Unknown", pin: "Unknown", isp: "Unknown" };
+    fetch('https://ipapi.co/json/')
+      .then(r => r.json())
+      .then(d => {
+        if (d.ip) {
+          window.clientNetwork.ip = d.ip;
+          window.clientNetwork.loc = (d.city ? d.city + ", " : "") + (d.region ? d.region : "");
+          window.clientNetwork.pin = d.postal || "Unknown";
+          window.clientNetwork.isp = d.org || "";
+        }
+      }).catch(e => console.log("Network fetch error"));
+
+    function clientEscapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str).replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag]));
+    }
+    window.gwEsc = clientEscapeHtml;
+
+    function safeBase64Encode(str) {
+      try { return btoa(String(str)); } catch (e) { return btoa(unescape(encodeURIComponent(String(str)))); }
+    }
+
+    // =========================================================================
+    // 🔌 CLIENT-SIDE MODULAR GATEWAY PLUGIN SDK
+    // =========================================================================
+    window._gwPluginMenuActions = {};
+    window._gwPluginBackHandlers = [];
+    window._gwEventListeners = {};
+
+    window.gwRegisterMenuAction = function(actKey, handlerFn) {
+      let k = String(actKey || '').trim();
+      if (k && typeof handlerFn === 'function') window._gwPluginMenuActions[k] = handlerFn;
+    };
+
+    window.gwRegisterBackHandler = function(handlerFn) {
+      if (typeof handlerFn === 'function' && window._gwPluginBackHandlers.indexOf(handlerFn) === -1) {
+        window._gwPluginBackHandlers.push(handlerFn);
+      }
+    };
+
+    window.gwRegisterPanelIds = function(ids) {
+      let arr = Array.isArray(ids) ? ids : [ids];
+      arr.forEach(function(id) {
+        let s = String(id || '').trim();
+        if (s && ALL_PANEL_IDS.indexOf(s) === -1) ALL_PANEL_IDS.push(s);
+      });
+    };
+
+    window.gwOn = function(evtName, fn) {
+      let k = String(evtName || '').trim();
+      if (!k || typeof fn !== 'function') return;
+      if (!window._gwEventListeners[k]) window._gwEventListeners[k] = [];
+      window._gwEventListeners[k].push(fn);
+    };
+
+    function gwEmitEvent(evtName, detail) {
+      let list = window._gwEventListeners[evtName];
+      if (!Array.isArray(list)) return;
+      list.forEach(function(fn) { try { fn(detail || {}); } catch (e) {} });
+    }
+
+    window.callGatewayPlugin = function(pluginId, actionName, payload, onSuccess, onError) {
+      const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin() || '', dId = getDevID();
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!secCheck(res)) return;
+          if (typeof onSuccess === 'function') onSuccess(res);
+        })
+        .withFailureHandler(function(err) {
+          if (typeof onError === 'function') onError(err);
+          else { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'प्लगइन एक्शन चलाने में समस्या आई।', 'error'); }
+        })
+        .dispatchGatewayPlugin(pluginId, actionName, payload || {}, mob, pin, dId);
+    };
+
+    function isBuiltInGatewayRoleClient(roleStr) {
+      let r = String(roleStr || "").trim().toLowerCase();
+      if (!r) return true;
+      if (r === 'satsang attendance' || r.includes('satsang attendance') || r === 'attendance' || r === 'अटेंडेंस') return true;
+      if (r === 'social media' || r === 'social media records' || r.includes('social media') || r === 'सोशल मीडिया') return true;
+      if (r === 'admin' || r === 'developer' || r === 'user' || r === 'sangat record' || r === 'all' || r.startsWith('district') || r.startsWith('t - ') || r.startsWith('b - ')) return true;
+      return false;
+    }
+
+    function gwIsPanelEnabledClient(pKey, dd) {
+      let low = String(pKey || '').trim().toLowerCase();
+      if (!low) return false;
+      if (low === 'admin') return true;
+      if (!dd || typeof dd !== 'object') return true;
+      let roles = Array.isArray(dd.roles) ? dd.roles.map(r => String(r || '').trim().toLowerCase()).filter(Boolean) : [];
+      if (low === 'user') return (Array.isArray(dd.districts) && dd.districts.length > 0) || roles.some(r => r === 'user' || r.includes('sangat') || r.includes('संगत'));
+      if (low === 'attendance') return roles.some(r => r.includes('attendance') || r.includes('अटेंडेंस') || r.includes('satsang'));
+      if (low === 'social') return roles.some(r => r.includes('social') || r.includes('सोशल'));
+      if (low.startsWith('plugin:')) {
+        let target = low.substring(7).trim();
+        return !!target && roles.includes(target);
+      }
+      return false;
+    }
+
+    // 🛡️ DISTRICT-SCOPED GUARD HELPER
+    function gwResolveAllowedDist(preferredDist) {
+      let activeRole = String(localStorage.getItem('activeRole') || '').toLowerCase();
+      let isSysAdm = (activeRole === 'admin' || activeRole === 'developer');
+      let allowed = Array.isArray(window.userAllowedDists) ? window.userAllowedDists : [];
+      if (!allowed.length) {
+        try { allowed = JSON.parse(localStorage.getItem('uDists') || '[]'); } catch (e) { allowed = []; }
+      }
+      allowed = (Array.isArray(allowed) ? allowed : []).map(function(x) { return parseInt(x, 10); }).filter(function(n) { return !isNaN(n) && n >= 0; });
+      let pref = parseInt(preferredDist, 10);
+      if (!isNaN(pref) && pref >= 0 && (isSysAdm || allowed.includes(pref))) return pref;
+      if (allowed.length > 0) return allowed[0];
+      return isSysAdm ? 0 : -1;
+    }
+
+    function secCheck(res) {
+      if (res === "Security Violation" || (typeof res === 'string' && res.includes("Security Violation")) || (res && res.msg && res.msg.includes("Security Violation"))) {
+        logout(true); return false;
+      }
+      return true;
+    }
+
+    function showP(t) { document.getElementById('loaderOverlay').style.pointerEvents = 'auto'; document.getElementById('loaderText').innerText = t || "लोड हो रहा है..."; document.getElementById('loaderOverlay').style.display = 'flex'; }
+    function hideP() { document.getElementById('loaderOverlay').style.display = 'none'; document.getElementById('loaderOverlay').style.pointerEvents = 'none'; }
+
+    // =========================================================================
+    // 🚀 SHARED GLOBAL CLIENT UTILITIES
+    // =========================================================================
+    window.gwShowToast = function(msg) {
+      let el = document.getElementById('gwGlobalToast');
+      if (!el) return;
+      el.innerText = String(msg || '');
+      el.classList.add('show');
+      if (window._gwToastTimer) clearTimeout(window._gwToastTimer);
+      window._gwToastTimer = setTimeout(function() { el.classList.remove('show'); }, 1800);
+    };
+
+    window.gwCopyText = function(textVal, onSuccess, fallbackTitle) {
+      let txt = String(textVal || '');
+      if (!txt) return;
+      let copied = false;
+      try {
+        let ta = document.createElement('textarea');
+        ta.value = txt; ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed; top:0; left:-9999px; opacity:0;';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length);
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) { copied = false; }
+
+      let handleFail = function() {
+        if (fallbackTitle) Swal.fire({ title: fallbackTitle, input: 'textarea', inputValue: txt, confirmButtonText: 'बंद करें' });
+        else window.gwShowToast('कॉपी नहीं हो सका');
+      };
+
+      if (copied) { if (typeof onSuccess === 'function') onSuccess(); }
+      else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(txt).then(function() { if (typeof onSuccess === 'function') onSuccess(); }).catch(handleFail);
+      } else { handleFail(); }
+    };
+
+    window.gwColToIndex = function(colLetter) {
+      let sum = 0;
+      let clean = String(colLetter || '').replace(/\([^)]*\)/g, '').trim().replace(/[^A-Za-z]/g, '').toUpperCase();
+      if (!clean) return 0;
+      for (let i = 0; i < clean.length; i++) sum = sum * 26 + (clean.charCodeAt(i) - 64);
+      return sum - 1;
+    };
+
+    window.gwToHindiLoc = function(rawStr, extraMap) {
+      let s = String(rawStr || '').trim();
+      if (!s) return '';
+      let liveMap = Object.assign({}, window.liveHindiLocCache || {}, window.adminLiveHindiLocCache || {}, extraMap || {});
+      return s.split(',').map(function(part) {
+        let cleanPart = part.trim();
+        if (!cleanPart) return '';
+        let basePart = cleanPart.split('(')[0].trim();
+        let key = basePart.toLowerCase().replace(/\s+/g, ' ');
+        return liveMap[key] || basePart;
+      }).filter(Boolean).join(', ');
+    };
+
+    window.gwRenderBioDataDrawer = function(cardEl, evt, fieldsList, opts) {
+      let o = opts || {};
+      if (evt && evt.target && evt.target.closest(o.ignoreSelector || '.action-group, button, a')) return;
+      if (!cardEl) return;
+
+      let existingBox = cardEl.querySelector('.card-biodata-box');
+      if (existingBox) { existingBox.classList.toggle('hidden'); return; }
+
+      let b64Data = cardEl.getAttribute('data-row-b64') || "";
+      if (!b64Data) return;
+
+      let v = Array(100).fill("");
+      try {
+        let parsedData = JSON.parse(decodeURIComponent(escape(window.atob(b64Data))));
+        for (let i = 0; i < parsedData.length; i++) if (parsedData[i] !== undefined) v[i] = parsedData[i];
+      } catch (e) {}
+
+      let tehsilName = o.hideTehsil ? "" : (cardEl.getAttribute('data-tehsil') || "");
+      let hdrStyle = o.headerStyle ? (' style="' + o.headerStyle + '"') : '';
+      let linkColor = o.linkColor || '#1d4ed8';
+      let titleText = o.title || '📋 पूरा बायोडाटा';
+
+      let bioHtml = '<div class="bio-header-bar"' + hdrStyle + '><span>' + titleText + '</span>' +
+                    (tehsilName ? '<span>तहसील: ' + clientEscapeHtml(tehsilName) + '</span>' : '') +
+                    '</div><table class="bio-table">';
+
+      (Array.isArray(fieldsList) ? fieldsList : []).forEach(function(f) {
+        let fType = String(f.type || "").trim().toLowerCase();
+        if (fType.startsWith('system_')) return;
+        let colIdx = window.gwColToIndex(f.col);
+        let rawVal = (v.length > colIdx && v[colIdx] !== undefined) ? String(v[colIdx]).trim() : "";
+        let lblLow = String(f.label || "").toLowerCase();
+        let valDisplay = (rawVal !== "" && (lblLow.includes('मोबाइल') || lblLow.includes('mobile') || lblLow.includes('phone') || fType === 'tel'))
+          ? '<a href="tel:' + clientEscapeHtml(rawVal) + '" onclick="event.stopPropagation()" style="color:' + linkColor + '; font-weight:bold; text-decoration:none;">📞 ' + clientEscapeHtml(rawVal) + '</a>'
+          : clientEscapeHtml(rawVal || '-');
+        bioHtml += '<tr><td class="bio-lbl">' + clientEscapeHtml(f.label) + '</td><td class="bio-val">' + valDisplay + '</td></tr>';
+      });
+
+      let bioBox = document.createElement('div');
+      bioBox.className = 'card-biodata-box';
+      bioBox.innerHTML = bioHtml + '</table>';
+      cardEl.appendChild(bioBox);
+    };
+
+    // 🚀 Shared 120Hz GPU-Accelerated Swipe-Sidebar Controller
+    window._gwSwipeRegs = window._gwSwipeRegs || {};
+    window.gwInitSwipeSidebar = function(cfg) {
+      if (!cfg || !cfg.key || window._gwSwipeRegs[cfg.key]) return;
+      window._gwSwipeRegs[cfg.key] = true;
+
+      let sw = { active: false, dirLocked: false, isHoriz: false, wasOpen: false, startX: 0, startY: 0, lastX: 0, startTime: 0, rafId: 0 };
+      const menuW = cfg.width || 265;
+
+      let isVisiblePanel = function() {
+        let wrap = document.getElementById(cfg.wrapperId);
+        if (!wrap || wrap.classList.contains('hidden') || wrap.style.display === 'none') return false;
+        return !!document.getElementById(cfg.menuId);
+      };
+
+      document.addEventListener('touchstart', function(e) {
+        if (!e.touches || e.touches.length !== 1 || !isVisiblePanel()) return;
+        let mn = document.getElementById(cfg.menuId);
+        if (!mn || document.querySelector('.swal2-container')) return;
+        if (typeof cfg.shouldIgnore === 'function' && cfg.shouldIgnore()) return;
+
+        let isOpen = mn.classList.contains('active'), t = e.touches[0];
+        if (!isOpen) {
+          let tgt = e.target;
+          if (tgt && tgt.closest('input, textarea, select')) return;
+          if (t.clientX > 45 && cfg.scrollIgnoreSelector && tgt && tgt.closest(cfg.scrollIgnoreSelector)) return;
+        }
+        sw.active = true; sw.dirLocked = false; sw.isHoriz = false; sw.wasOpen = isOpen;
+        sw.startX = t.clientX; sw.startY = t.clientY; sw.lastX = t.clientX; sw.startTime = Date.now();
+      }, { passive: true });
+
+      document.addEventListener('touchmove', function(e) {
+        if (!sw.active || !e.touches || e.touches.length !== 1) return;
+        let t = e.touches[0], dx = t.clientX - sw.startX, dy = t.clientY - sw.startY;
+        sw.lastX = t.clientX;
+        if (!sw.dirLocked) {
+          if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+          sw.dirLocked = true;
+          sw.isHoriz = (Math.abs(dx) > Math.abs(dy) * 1.25);
+          if (!sw.isHoriz || (!sw.wasOpen && dx < 0) || (sw.wasOpen && dx > 0)) { sw.active = false; return; }
+        }
+        if (sw.rafId) return;
+        sw.rafId = requestAnimationFrame(function() {
+          sw.rafId = 0;
+          if (!sw.active) return;
+          let mn = document.getElementById(cfg.menuId), ov = document.getElementById(cfg.overlayId);
+          if (!mn || !ov) return;
+          let curDx = sw.lastX - sw.startX;
+          mn.style.transition = 'none'; ov.style.transition = 'none';
+          if (!sw.wasOpen && curDx > 0) {
+            mn.style.transform = 'translate3d(' + Math.min(0, -menuW + curDx) + 'px, 0, 0)';
+            ov.style.display = 'block'; ov.style.opacity = String(Math.max(0, Math.min(1, curDx / menuW)));
+          } else if (sw.wasOpen && curDx < 0) {
+            mn.style.transform = 'translate3d(' + Math.max(-menuW, curDx) + 'px, 0, 0)';
+            ov.style.display = 'block'; ov.style.opacity = String(Math.max(0, Math.min(1, 1 + (curDx / menuW))));
+          }
+        });
+      }, { passive: true });
+
+      let finishSwipe = function() {
+        if (!sw.active) return;
+        if (sw.rafId) { cancelAnimationFrame(sw.rafId); sw.rafId = 0; }
+        let dx = sw.lastX - sw.startX, elapsed = Math.max(1, Date.now() - sw.startTime);
+        let wasHoriz = sw.isHoriz, wasOpen = sw.wasOpen;
+        sw.active = false; sw.dirLocked = false; sw.isHoriz = false;
+        if (!wasHoriz) return;
+        if (!wasOpen) {
+          if (dx > 68 || (dx > 36 && elapsed < 260)) { if (typeof cfg.openFn === 'function') cfg.openFn(); }
+          else { if (typeof cfg.closeFn === 'function') cfg.closeFn(); }
+        } else {
+          if (dx < -64 || (dx < -34 && elapsed < 260)) { if (typeof cfg.closeFn === 'function') cfg.closeFn(); }
+          else { if (typeof cfg.openFn === 'function') cfg.openFn(); }
+        }
+      };
+      document.addEventListener('touchend', finishSwipe, { passive: true });
+      document.addEventListener('touchcancel', finishSwipe, { passive: true });
+    };
+
+    // ☁️ OWNER / DEVELOPER 1-CLICK SERVER SWITCHER MODAL (Cloudflare <-> Apps Script)
+    window.openServerSwitchModal = function() {
+      const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin() || '', dId = getDevID();
+      showP('सर्वर स्थिति जांची जा रही है...');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          hideP();
+          if (!secCheck(res)) return;
+          if (!res || !res.success) {
+            Swal.fire('अस्वीकृत', (res && res.msg) ? res.msg : 'यह विकल्प केवल Owner और Developer के लिए लॉक है!', 'error');
+            return;
+          }
+          let curMode = res.mode === 'apps_script' ? 'apps_script' : 'cloudflare';
+          let targetMode = curMode === 'cloudflare' ? 'apps_script' : 'cloudflare';
+          let curBadge = curMode === 'cloudflare'
+            ? '<span style="background:#dcfce7; color:#166534; padding:4px 10px; border-radius:50px; font-weight:800;">☁️ Cloudflare Server (Active)</span>'
+            : '<span style="background:#fef3c7; color:#92400e; padding:4px 10px; border-radius:50px; font-weight:800;">⚡ Apps Script Backup (Active)</span>';
+          let metaLine = res.updatedAt ? ('<div style="font-size:11.5px; color:#64748b; margin-top:8px;">अंतिम बदलाव: ' + clientEscapeHtml(res.updatedAt) + '</div>') : '';
+
+          if (!res.allowFailover) {
+            Swal.fire({
+              title: '☁️ Server Status',
+              html: '<div style="margin:8px 0;">' + curBadge + '</div><p style="font-size:12.5px; color:#475569; margin-top:10px;">Apps Script Failover स्थायी रूप से बंद है। सिस्टम 100% Cloudflare पर चल रहा है।</p>' + metaLine,
+              confirmButtonText: 'ठीक है'
+            });
+            return;
+          }
+
+          Swal.fire({
+            title: '🔄 1-Click Server Switch',
+            html: '<div style="margin:8px 0 12px 0;">' + curBadge + '</div>' +
+                  '<div style="font-size:12.5px; color:#334155; line-height:1.5;">क्या आप सभी यूज़र्स के लिए सर्वर को <b>' + (targetMode === 'apps_script' ? 'Apps Script (Backup)' : 'Cloudflare (Fast)') + '</b> पर स्विच करना चाहते हैं?</div>' + metaLine,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: targetMode === 'apps_script' ? '⚡ Apps Script पर स्विच करें' : '☁️ Cloudflare पर स्विच करें',
+            cancelButtonText: 'रद्द करें',
+            confirmButtonColor: targetMode === 'apps_script' ? '#d97706' : '#059669'
+          }).then(function(choice) {
+            if (!choice.isConfirmed) return;
+            showP('सर्वर मोड बदला जा रहा है...');
+            google.script.run
+              .withSuccessHandler(function(swRes) {
+                hideP();
+                if (!secCheck(swRes)) return;
+                if (swRes && swRes.success) {
+                  Swal.fire('सफल', 'सर्वर मोड सफलतापूर्वक बदल गया है! ऐप अब नए सर्वर पर लोड होगा।', 'success').then(function() {
+                    try {
+                      if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({ type: 'mzp_server_mode_changed', mode: swRes.mode }, window.location.origin);
+                      } else {
+                        location.reload();
+                      }
+                    } catch (e) { location.reload(); }
+                  });
+                } else {
+                  Swal.fire('त्रुटि', (swRes && swRes.msg) ? swRes.msg : 'सर्वर स्विच विफल रहा!', 'error');
+                }
+              })
+              .withFailureHandler(function(err) {
+                hideP();
+                Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'सर्वर स्विच नहीं हो सका।', 'error');
+              })
+              .setServerModeStatus(targetMode, mob, pin, dId);
+          });
+        })
+        .withFailureHandler(function(err) {
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'सर्वर स्थिति नहीं मिल सकी।', 'error');
+        })
+        .getServerModeStatus(mob, pin, dId);
+    };
+
+    // 🚀 UNIVERSAL SHEET-DRIVEN MENU ACTION ROUTER
+    window.gwMenuAction = function(act, panelKey) {
+      closeActivePanelSidebar(panelKey);
+      let a = String(act || '').trim();
+      if (!a) return;
+
+      // 🔌 1. Custom Plugin Actions First
+      if (typeof window._gwPluginMenuActions[a] === 'function') {
+        try { window._gwPluginMenuActions[a](a, panelKey); } catch (e) {}
+        return;
+      }
+      let colonIdx = a.indexOf(':');
+      if (colonIdx > 0) {
+        let prefKey = a.substring(0, colonIdx + 1);
+        if (typeof window._gwPluginMenuActions[prefKey] === 'function') {
+          try { window._gwPluginMenuActions[prefKey](a.substring(colonIdx + 1), panelKey, a); } catch (e) {}
+          return;
+        }
+      }
+
+      if (a === 'main_dashboard') { if (typeof window.showDynamicMenuOrInit === 'function') window.showDynamicMenuOrInit(); return; }
+      if (a === 'logout') { if (typeof logout === 'function') logout(); return; }
+      if (a === 'back') { handleSmartBackStep(); return; }
+      if (a === 'admin_server_switch') { window.openServerSwitchModal(); return; }
+      if (a === 'search') {
+        if (panelKey === 'admin' && typeof toggleSearchBar === 'function') { toggleSearchBar(); return; }
+        if (panelKey === 'user') {
+          let sw = document.getElementById('searchWrapper'), sv = document.getElementById('searchValue');
+          if (sw && !sw.classList.contains('hidden') && sv) { sv.focus(); sv.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+          window.gwShowToast('कृपया पहले कोई तहसील या ब्लॉक चुनें!');
+          return;
+        }
+        if (panelKey === 'social') {
+          if (typeof focusSMSearchBox === 'function') { focusSMSearchBox(); return; }
+          let smSearch = document.querySelector('#socialContentWrapper input[type="text"], #socialContentWrapper input[type="search"]');
+          if (smSearch) { smSearch.focus(); return; }
+        }
+        return;
+      }
+      if (a === 'refresh') {
+        if (panelKey === 'admin' && typeof refreshAdminUsers === 'function') { refreshAdminUsers(); return; }
+        if (panelKey === 'user') {
+          let safeD = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
+          if (safeD < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
+          if (window.isViewingNonLocal && typeof openNonLocalDataView === 'function') openNonLocalDataView();
+          else if (typeof currentBlock !== 'undefined' && currentBlock && typeof openBlockDirectly === 'function') openBlockDirectly(safeD, currentBlock);
+          else if (typeof curTeh !== 'undefined' && curTeh && typeof refreshTehsilData === 'function') refreshTehsilData();
+          else if (typeof switchDistrict === 'function') switchDistrict(safeD);
+          return;
+        }
+        if (panelKey === 'social' && typeof fetchDashboardData === 'function') { fetchDashboardData(); return; }
+        fastInit();
+        return;
+      }
+
+      if (a === 'admin_filter' && typeof openAdminFilterRecordPanel === 'function') { openAdminFilterRecordPanel(); return; }
+      if (a.indexOf('admin_settings:') === 0 && typeof openSettings === 'function') { openSettings(a.split(':')[1]); return; }
+      if (a.indexOf('admin_sm_manager:') === 0 && typeof openSMManagerPanel === 'function') { openSMManagerPanel(a.split(':')[1]); return; }
+      if (a === 'admin_roles' && typeof switchAdminView === 'function') { switchAdminView('roles'); return; }
+      if (a === 'admin_activity' && typeof switchAdminView === 'function') { switchAdminView('activity'); return; }
+      if (a === 'admin_add_user' && typeof openAdminForm === 'function') { openAdminForm(); return; }
+      if (a === 'admin_migrate' && typeof promptKeyMigration === 'function') { promptKeyMigration(); return; }
+
+      if (a === 'sangat_filter' && typeof openFilterRecordPanel === 'function') { openFilterRecordPanel(); return; }
+      if (a === 'sangat_nonlocal') {
+        let targetDist = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
+        if (targetDist < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
+        try { curDist = targetDist; } catch (e) {}
+        if (typeof sangatShowView === 'function') sangatShowView('dashboard');
+        let tv = document.getElementById('tehsilView');
+        if (tv) tv.classList.add('hidden');
+        ['searchWrapper', 'mainContent', 'genderFilters', 'addFab'].forEach(function(id) {
+          let el = document.getElementById(id);
+          if (el) el.classList.remove('hidden');
+        });
+        if (typeof fetchNonLocalDataForView === 'function') fetchNonLocalDataForView(targetDist);
+        else if (typeof openNonLocalDataView === 'function') openNonLocalDataView();
+        return;
+      }
+      if (a === 'sangat_local') {
+        let targetDist = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
+        if (targetDist < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
+        if (typeof window.backToLocalView === 'function' && ((typeof currentBlock !== 'undefined' && currentBlock) || (typeof curTeh !== 'undefined' && curTeh))) {
+          window.backToLocalView();
+        } else if (typeof switchDistrict === 'function') {
+          switchDistrict(targetDist);
+        }
+        return;
+      }
+      if (a === 'sangat_new' && typeof handleFabClick === 'function') { handleFabClick(); return; }
+      if (a === 'sangat_local_form' && typeof openLocalForm === 'function') {
+        let targetDist = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
+        if (targetDist < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
+        try { curDist = targetDist; } catch (e) {}
+        openLocalForm();
+        return;
+      }
+      if (a === 'sangat_nl_form' && typeof openNonLocalForm === 'function') {
+        let targetDist = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
+        if (targetDist < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
+        openNonLocalForm(targetDist);
+        return;
+      }
+
+      if (a.indexOf('att_tab:') === 0) {
+        let sub = a.split(':')[1];
+        if (typeof switchSatTab === 'function') { switchSatTab(sub); return; }
+        let btn = document.querySelector('#attendanceDashboard .sat-tab-btn[onclick*="' + sub + '"]');
+        if (btn) btn.click();
+        return;
+      }
+
+      if (a === 'social_filter') {
+        if (typeof openSMFilterPanel === 'function') { openSMFilterPanel(); return; }
+        let b = document.querySelector('#socialContentWrapper [onclick*="Filter"], #socialContentWrapper [onclick*="filter"]');
+        if (b) b.click();
+        return;
+      }
+      if (a.indexOf('social_report:') === 0) {
+        if (typeof openSMReportPanel === 'function') { openSMReportPanel(a.split(':')[1]); return; }
+        return;
+      }
+      if (a === 'social_new') {
+        if (typeof openSMForm === 'function') { openSMForm(); return; }
+        let fab = document.querySelector('#socialContentWrapper .fab-btn, #socialContentWrapper button[onclick*="Form"]');
+        if (fab) fab.click();
+        return;
+      }
+    };
+
+    // =========================================================================
+    // 🔙 UNIVERSAL 1-STEP MOBILE BACK NAVIGATION CONTROLLER
+    // =========================================================================
+    window._gwStackDepth = 0;
+    window._gwBackExitTs = 0;
+    window._gwBackExiting = false;
+    window._gwLastBackEvtTs = 0;
+
+    function isElVisible(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('hidden')) return false;
+      if (el.style && el.style.display === 'none') return false;
+      try {
+        let st = window.getComputedStyle(el);
+        return !!(st && st.display !== 'none' && st.visibility !== 'hidden');
+      } catch (e) { return true; }
+    }
+
+    function canGoToMainMenu() {
+      let panels = [];
+      try { panels = JSON.parse(localStorage.getItem('uPanels') || '[]'); } catch (e) {}
+      return Array.isArray(panels) && panels.length > 1;
+    }
+
+    function showGwBackToast(msg) {
+      let el = document.getElementById('gwBackToast');
+      if (!el) return;
+      el.innerText = msg; el.classList.add('show');
+      if (window._gwBackToastTimer) clearTimeout(window._gwBackToastTimer);
+      window._gwBackToastTimer = setTimeout(function() { el.classList.remove('show'); }, 2000);
+    }
+
+    function parseHashStepDepth() {
+      let h = String(window.location.hash || '');
+      if (h.indexOf('#s') === 0) {
+        let n = parseInt(h.substring(2), 10);
+        if (!isNaN(n) && n >= 0) return n;
+      }
+      return 0;
+    }
+
+    function getExpectedUiDepth() {
+      let depth = 0, hasMenu = canGoToMainMenu();
+      if (isElVisible(document.getElementById('forgotPage')) || isElVisible(document.getElementById('loginOtpPage'))) depth = 1;
+      else if (isElVisible(document.getElementById('subExtDashboard'))) depth = hasMenu ? 2 : 1;
+      else if (isElVisible(document.getElementById('adminDashboardWrapper'))) {
+        depth = hasMenu ? 1 : 0;
+        if (typeof currentAdminView !== 'undefined' && currentAdminView === 'activity') depth++;
+        if (isElVisible(document.getElementById('admin_formPage')) || isElVisible(document.getElementById('settingsPage')) || isElVisible(document.getElementById('adminFilterRecordPage')) || isElVisible(document.getElementById('smManagerPage'))) depth++;
+      } else if (isElVisible(document.getElementById('userDashboardWrapper'))) {
+        depth = hasMenu ? 1 : 0;
+        if (isElVisible(document.getElementById('mainContent')) || isElVisible(document.getElementById('filterRecordPage'))) depth++;
+        if (window.isViewingNonLocal) depth++;
+        if (isElVisible(document.getElementById('formPage')) || isElVisible(document.getElementById('nlFormPage'))) depth++;
+      } else if (isElVisible(document.getElementById('attendanceDashboard')) || isElVisible(document.getElementById('socialDashboard')) || isElVisible(document.getElementById('customPluginDashboard'))) {
+        depth = hasMenu ? 1 : 0;
+      }
+      if (document.querySelector('.sidebar-menu.active') || document.querySelector('#smSidebarMenu.active')) depth++;
+      if (isElVisible(document.getElementById('ocrCameraModal'))) depth++;
+      if (typeof Swal !== 'undefined' && typeof Swal.isVisible === 'function' && Swal.isVisible()) depth++;
+      return depth;
+    }
+
+    function pushUserGestureHistoryStep() {
+      if (window._gwBackExiting) return;
+      let maxCap = Math.min(25, getExpectedUiDepth() + 3);
+      if (window._gwStackDepth >= maxCap) return;
+      try {
+        let nextDepth = window._gwStackDepth + 1;
+        history.pushState({ gwApp: true, gwDepth: nextDepth }, '', '#s' + nextDepth);
+        window._gwStackDepth = nextDepth;
+        window._gwBackExitTs = 0;
+      } catch (e) {}
+    }
+
+    function isNonForwardClickTarget(el) {
+      if (!el) return true;
+      let tag = (el.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return true;
+      let ctrl = el.closest('button, a, i, p, div[onclick], label[for], .menu-btn, .sidebar-item, .sm-sidebar-item, .header-icon, .fab, .tab-btn, .nav-btn, .sat-tab-btn, .res-box, .filter-chip, .multi-select-box, [data-sub-ext-item], [data-sheet-menu-item]');
+      if (!ctrl) return true;
+      let act = String(ctrl.getAttribute('data-menu-act') || '').toLowerCase();
+      if (act === 'logout' || act === 'back' || act === 'main_dashboard') return true;
+      let oc = String(ctrl.getAttribute('onclick') || '').toLowerCase();
+      if (oc.indexOf('logout') > -1 || oc.indexOf('close') > -1 || oc.indexOf('cancel') > -1 || oc.indexOf('backtolocal') > -1 || oc.indexOf('backtologin') > -1 || oc.indexOf('showdynamicmenuorinit') > -1) return true;
+      let txt = String(ctrl.textContent || '').trim().toLowerCase();
+      return (txt === 'रद्द करें' || txt === 'रद्द' || txt === 'cancel' || txt === 'logout' || txt === 'बंद करें');
+    }
+
+    function tryStepBackInGenericPanel(wrapperEl) {
+      if (!wrapperEl) return false;
+      if (typeof window._activePanelBackHandler === 'function') {
+        try { if (window._activePanelBackHandler() === true) return true; } catch (e) {}
+      }
+      let modals = wrapperEl.querySelectorAll('[id*="Modal"], [id*="modal"], [class*="modal"]');
+      for (let i = 0; i < modals.length; i++) {
+        if (isElVisible(modals[i])) {
+          let closeBtn = modals[i].querySelector('button[onclick*="close"], button[onclick*="Close"], i.fa-times[onclick], i.fa-arrow-left[onclick]');
+          if (closeBtn) { closeBtn.click(); return true; }
+        }
+      }
+      let subPages = wrapperEl.querySelectorAll('[id*="FormPage"], [id*="formPage"], [id*="FilterPage"], [id*="filterPage"], [id*="SettingsPage"], [id*="settingsPage"], [id*="EditPage"], [id*="editPage"]');
+      for (let j = 0; j < subPages.length; j++) {
+        if (isElVisible(subPages[j])) {
+          let backTrigger = subPages[j].querySelector('i.fa-arrow-left[onclick], button[onclick*="close"], button[onclick*="Close"], button[onclick*="cancel"], button[onclick*="Cancel"], button[onclick*="back"], button[onclick*="Back"]');
+          if (backTrigger) { backTrigger.click(); return true; }
+        }
+      }
+      let searchBars = wrapperEl.querySelectorAll('[id*="searchContainer"], [id*="SearchContainer"]');
+      for (let s = 0; s < searchBars.length; s++) {
+        if (isElVisible(searchBars[s])) {
+          let clr = searchBars[s].querySelector('i.fa-times[onclick], button[onclick*="Search"], button[onclick*="search"]');
+          if (clr) { clr.click(); return true; }
+        }
+      }
+      return false;
+    }
+
+    function handleSmartBackStep() {
+      let loader = document.getElementById('loaderOverlay');
+      if (loader && loader.style.display === 'flex') { showGwBackToast('कृपया प्रतीक्षा करें...'); return true; }
+      if (typeof Swal !== 'undefined' && typeof Swal.isVisible === 'function' && Swal.isVisible()) { Swal.close(); return true; }
+
+      for (let pbi = window._gwPluginBackHandlers.length - 1; pbi >= 0; pbi--) {
+        try { if (window._gwPluginBackHandlers[pbi]() === true) return true; } catch (e) {}
+      }
+
+      let fpOverlay = document.getElementById('fp-overlay'), openFp = document.querySelector('.flatpickr-calendar.open');
+      if (openFp || (fpOverlay && fpOverlay.style.display === 'block')) {
+        if (typeof closeFlatpickr === 'function') { try { closeFlatpickr(); } catch (e) {} }
+        document.querySelectorAll('.flatpickr-input').forEach(function(inp) { if (inp._flatpickr && inp._flatpickr.isOpen) inp._flatpickr.close(); });
+        if (fpOverlay) fpOverlay.style.display = 'none';
+        return true;
+      }
+
+      let ocrModal = document.getElementById('ocrCameraModal');
+      if (ocrModal && isElVisible(ocrModal)) { if (typeof closeOCRScanner === 'function') closeOCRScanner(); else ocrModal.style.display = 'none'; return true; }
+
+      let roleDd = document.getElementById('roleDropdownList');
+      if (roleDd && roleDd.classList.contains('show')) {
+        roleDd.classList.remove('show');
+        let mBox = document.querySelector('#adminDashboardWrapper .multi-select-box'); if (mBox) mBox.classList.remove('open');
+        let mIc = document.getElementById('multiSelectIcon'); if (mIc) mIc.classList.replace('fa-chevron-up', 'fa-chevron-down');
+        return true;
+      }
+
+      if (document.querySelector('#adminDashboardWrapper #sidebarMenu.active')) { closeActivePanelSidebar('admin'); return true; }
+      if (document.querySelector('#userDashboardWrapper #userSidebarMenu.active')) { closeActivePanelSidebar('user'); return true; }
+      if (document.querySelector('#attendanceDashboard #satSidebarMenu.active')) { closeActivePanelSidebar('attendance'); return true; }
+      if (document.querySelector('#socialContentWrapper #smSidebarMenu.active')) { closeActivePanelSidebar('social'); return true; }
+      let anySide = document.querySelector('.sidebar-menu.active');
+      if (anySide) {
+        anySide.classList.remove('active');
+        document.querySelectorAll('.sidebar-overlay.active').forEach(function(o) { o.classList.remove('active'); });
+        return true;
+      }
+
+      if (isElVisible(document.getElementById('forgotPage')) || isElVisible(document.getElementById('loginOtpPage'))) {
+        backToLoginPage();
+        return true;
+      }
+
+      if (isElVisible(document.getElementById('loginPage'))) return false;
+
+      if (isElVisible(document.getElementById('subExtDashboard'))) {
+        if (tryStepBackInGenericPanel(document.getElementById('subExtContentWrapper'))) return true;
+        if (typeof window.closePanelExtension === 'function') { window.closePanelExtension(); return true; }
+      }
+
+      let admWrap = document.getElementById('adminDashboardWrapper');
+      if (isElVisible(admWrap)) {
+        if (isElVisible(document.getElementById('smManagerPage'))) { if (typeof closeSMManagerPanel === 'function') closeSMManagerPanel(); return true; }
+        if (isElVisible(document.getElementById('admin_formPage'))) { if (typeof closeAdminForm === 'function') closeAdminForm(); return true; }
+        if (isElVisible(document.getElementById('settingsPage'))) { if (typeof closeSettings === 'function') closeSettings(); return true; }
+        if (isElVisible(document.getElementById('adminFilterRecordPage'))) { if (typeof closeAdminFilterRecordPanel === 'function') closeAdminFilterRecordPanel(); return true; }
+        let admSearch = admWrap.querySelector('#searchContainer');
+        if (isElVisible(admSearch)) { if (typeof toggleSearchBar === 'function') toggleSearchBar(); return true; }
+        if (typeof currentAdminView !== 'undefined' && currentAdminView === 'activity' && typeof switchAdminView === 'function') { switchAdminView('roles'); return true; }
+        if (canGoToMainMenu()) { window.showDynamicMenuOrInit(); return true; }
+        return false;
+      }
+
+      let usrWrap = document.getElementById('userDashboardWrapper');
+      if (isElVisible(usrWrap)) {
+        if (isElVisible(document.getElementById('formPage'))) { if (typeof closeForm === 'function') closeForm(); return true; }
+        if (isElVisible(document.getElementById('nlFormPage'))) { if (typeof closeNonLocalForm === 'function') closeNonLocalForm(); return true; }
+        if (isElVisible(document.getElementById('filterRecordPage'))) { if (typeof closeFilterRecordPanel === 'function') closeFilterRecordPanel(); return true; }
+        if (window.isViewingNonLocal) {
+          if (typeof window.backToLocalView === 'function' && ((typeof currentBlock !== 'undefined' && currentBlock) || (typeof curTeh !== 'undefined' && curTeh))) {
+            window.backToLocalView(); return true;
+          }
+          window.isViewingNonLocal = false;
+        }
+        let mainCont = document.getElementById('mainContent'), tehView = document.getElementById('tehsilView');
+        if (isElVisible(mainCont) && tehView && tehView.innerHTML.trim() !== '') {
+          mainCont.classList.add('hidden');
+          ['searchWrapper', 'genderFilters', 'recordCounter', 'addFab'].forEach(function(id) { let el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+          let sv = document.getElementById('searchValue'); if (sv) sv.value = '';
+          try { curTeh = ''; currentBlock = ''; } catch (e) {}
+          tehView.classList.remove('hidden'); window.scrollTo(0, 0);
+          return true;
+        }
+        if (canGoToMainMenu()) { window.showDynamicMenuOrInit(); return true; }
+        return false;
+      }
+
+      let attWrap = document.getElementById('attendanceDashboard');
+      if (isElVisible(attWrap)) { if (tryStepBackInGenericPanel(attWrap)) return true; if (canGoToMainMenu()) { window.showDynamicMenuOrInit(); return true; } return false; }
+
+      let socWrap = document.getElementById('socialDashboard');
+      if (isElVisible(socWrap)) { if (tryStepBackInGenericPanel(document.getElementById('socialContentWrapper'))) return true; if (canGoToMainMenu()) { window.showDynamicMenuOrInit(); return true; } return false; }
+
+      let plugWrap = document.getElementById('customPluginDashboard');
+      if (isElVisible(plugWrap)) { if (tryStepBackInGenericPanel(document.getElementById('customPluginContentWrapper'))) return true; if (canGoToMainMenu()) { window.showDynamicMenuOrInit(); return true; } return false; }
+
+      return false;
+    }
+
+    function onBrowserBackEvent(e) {
+      if (window._gwBackExiting) return;
+      let newDepth = (e && e.state && typeof e.state.gwDepth === 'number') ? e.state.gwDepth : parseHashStepDepth();
+      let now = Date.now();
+      if (newDepth > window._gwStackDepth) { window._gwStackDepth = newDepth; return; }
+      if (now - window._gwLastBackEvtTs < 80) { window._gwStackDepth = newDepth; return; }
+      window._gwLastBackEvtTs = now; window._gwStackDepth = newDepth;
+
+      let handled = false;
+      try { handled = handleSmartBackStep(); } catch (err) { handled = false; }
+      if (handled) { window._gwBackExitTs = 0; return; }
+
+      if (now - window._gwBackExitTs < 2200) {
+        window._gwBackExiting = true;
+        let tEl = document.getElementById('gwBackToast'); if (tEl) tEl.classList.remove('show');
+        try { history.go(-(window._gwStackDepth + 1)); } catch (ex) { try { history.back(); } catch (ex2) {} }
+      } else {
+        window._gwBackExitTs = now;
+        showGwBackToast('ऐप बंद करने के लिए दोबारा Back दबाएं');
+      }
+    }
+
+    (function initSmartBackSystem() {
+      if (window._gwSmartBackReady) return;
+      window._gwSmartBackReady = true;
+      try { history.replaceState({ gwApp: true, gwDepth: 0 }, '', window.location.pathname + window.location.search); } catch (e) {}
+      window._gwStackDepth = 0;
+      document.addEventListener('click', function(e) {
+        if (window._gwBackExiting) return;
+        let loader = document.getElementById('loaderOverlay');
+        if (loader && loader.style.display === 'flex') return;
+        if (isNonForwardClickTarget(e.target)) return;
+        pushUserGestureHistoryStep();
+      }, true);
+      window.addEventListener('popstate', onBrowserBackEvent);
+      window.addEventListener('hashchange', onBrowserBackEvent);
+    })();
+
+    // 🚀 REUSABLE VIEW & SCRIPT HELPERS
+    var ALL_PANEL_IDS = [
+      'loginPage', 'forgotPage', 'loginOtpPage', 'dynamicMenu', 'attendanceDashboard',
+      'socialDashboard', 'customPluginDashboard', 'subExtDashboard',
+      'userDashboardWrapper', 'adminDashboardWrapper'
+    ];
+
+    function hideAllPanels() {
+      ALL_PANEL_IDS.forEach(id => { let el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+    }
+
+    function injectPanelScripts(wrapper, tagName) {
+      if (!wrapper) return;
+      document.querySelectorAll('script[data-panel-script="' + tagName + '"]').forEach(el => el.remove());
+      wrapper.querySelectorAll('script').forEach(oldScript => {
+        let sType = (oldScript.getAttribute('type') || '').trim().toLowerCase();
+        if (sType && sType !== 'text/javascript' && sType !== 'application/javascript') return;
+        const newScript = document.createElement('script');
+        newScript.setAttribute('data-panel-script', tagName);
+        if (oldScript.src) newScript.src = oldScript.src; else newScript.textContent = oldScript.textContent;
+        document.body.appendChild(newScript);
+        oldScript.remove();
+      });
+    }
+
+    // 🛡️ LIVE HARDWARE FINGERPRINT (Rotation-Safe)
+    function getLiveHardwareFingerprint() {
+      try {
+        if (window._liveHwFpCache) return window._liveHwFpCache;
+        var sw = (window.screen && window.screen.width) || 0, sh = (window.screen && window.screen.height) || 0;
+        var cd = (window.screen && window.screen.colorDepth) || 0, tz = "", gpu = "";
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+        try {
+          var gl = document.createElement('canvas').getContext('webgl') || document.createElement('canvas').getContext('experimental-webgl');
+          if (gl) {
+            var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            gpu = dbg ? (String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || "") + "|" + String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "")) : String(gl.getParameter(gl.RENDERER) || "");
+          }
+        } catch (e) {}
+        var rawSig = [Math.min(sw, sh) + "x" + Math.max(sw, sh), cd, navigator.platform || "", navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0, navigator.maxTouchPoints || 0, navigator.vendor || "", navigator.language || "", tz, gpu].join("::");
+        var h1 = 0x811c9dc5, h2 = 0xdeadbeef;
+        for (var i = 0; i < rawSig.length; i++) {
+          var ch = rawSig.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 0x01000193);
+          h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
+        }
+        var fp = "FP" + (("00000000" + (h1 >>> 0).toString(16)).slice(-8) + ("00000000" + (h2 >>> 0).toString(16)).slice(-8)).toUpperCase().substring(0, 12);
+        window._liveHwFpCache = fp;
+        return fp;
+      } catch (e) { return "FP000000000000"; }
+    }
+
+    function getDevID() {
+      let id = localStorage.getItem('device_id');
+      if (!id) { id = 'DEV-' + Math.random().toString(36).substr(2, 9).toUpperCase(); localStorage.setItem('device_id', id); }
+      return String(id).split('_FP')[0] + '_' + getLiveHardwareFingerprint();
+    }
+    function getStoredPin() { return localStorage.getItem('uP'); }
+
+    // =========================================================================
+    // 🧩 ZERO-TOUCH SUB-FEATURE EXTENSION CLIENT ENGINE (SHEET-AWARE)
+    // =========================================================================
+    window._panelExtMetaCache = {};
+    window._subExtReturnState = null;
+    window._panelRenderGen = 0;
+
+    function getPanelWrapperId(panelKey) {
+      if (panelKey === 'admin') return 'adminDashboardWrapper';
+      if (panelKey === 'user') return 'userDashboardWrapper';
+      if (panelKey === 'social') return 'socialDashboard';
+      if (panelKey === 'attendance') return 'attendanceDashboard';
+      return 'customPluginDashboard';
+    }
+
+    function getPanelHeaderClass(panelKey) {
+      if (panelKey === 'attendance') return 'header attendance-header';
+      if (panelKey === 'social') return 'header social-header';
+      if (panelKey && panelKey.startsWith('plugin:')) return 'header plugin-header';
+      return 'header';
+    }
+
+    function closeActivePanelSidebar(panelKey) {
+      try {
+        if (panelKey === 'admin' && typeof closeSidebar === 'function') closeSidebar();
+        else if (panelKey === 'user' && typeof closeUserSidebar === 'function') closeUserSidebar();
+        else if (panelKey === 'attendance' && typeof closeSatSidebar === 'function') closeSatSidebar();
+        else if (panelKey === 'social' && typeof closeSMSidebar === 'function') closeSMSidebar();
+        else {
+          document.querySelectorAll('.sidebar-menu.active, .sm-sidebar-menu.active').forEach(function(m) { m.classList.remove('active'); });
+          document.querySelectorAll('.sidebar-overlay.active, .sm-sidebar-overlay.active').forEach(function(o) { o.classList.remove('active'); });
+        }
+      } catch (e) {}
+    }
+
+    function getPanelMenuMount(panelKey) {
+      if (panelKey === 'admin') return { container: document.querySelector('#adminDashboardWrapper #sidebarMenu .sidebar-content'), mode: 'sidebar', itemClass: 'sidebar-item' };
+      if (panelKey === 'user') return { container: document.querySelector('#userDashboardWrapper #userSidebarMenu .sidebar-content'), mode: 'sidebar', itemClass: 'sidebar-item' };
+      if (panelKey === 'social') return { container: document.querySelector('#socialContentWrapper #smSidebarMenu .sm-sidebar-content'), mode: 'sidebar', itemClass: 'sm-sidebar-item' };
+      if (panelKey === 'attendance') return { container: document.querySelector('#attendanceDashboard .sat-nav-container'), mode: 'sat-tab', itemClass: 'sat-tab-btn' };
+      if (panelKey && panelKey.startsWith('plugin:')) return { container: document.querySelector('#customPluginContentWrapper [data-ext-slot="menu"]'), mode: 'sidebar', itemClass: 'sidebar-item' };
+      return { container: null, mode: 'sidebar', itemClass: 'sidebar-item' };
+    }
+
+    function findMenuAnchorNode(container, anchorText) {
+      let target = String(anchorText || '').trim().toLowerCase();
+      if (!container || !target) return null;
+      let kids = container.children;
+      for (let i = 0; i < kids.length; i++) {
+        let el = kids[i], extId = String(el.getAttribute('data-ext-id') || '').trim().toLowerCase();
+        if ((extId && extId === target) || (el.textContent || '').trim().toLowerCase().includes(target)) return el;
+      }
+      return null;
+    }
+
+    function createExtensionMenuNode(panelKey, ext, mode, itemClass) {
+      let node = null, ic = document.createElement('i');
+      ic.className = ext.icon || 'fa-solid fa-puzzle-piece';
+      if (ext.iconColor) ic.style.color = ext.iconColor;
+
+      if (mode === 'sat-tab') {
+        node = document.createElement('button');
+        node.type = 'button'; node.className = 'sat-tab-btn'; node.style.margin = '0';
+        node.appendChild(ic); node.appendChild(document.createTextNode(' ' + ext.title));
+      } else {
+        node = document.createElement('div');
+        node.className = itemClass;
+        node.appendChild(ic); node.appendChild(document.createTextNode(' ' + ext.title));
+        if (ext.badge) {
+          let bdg = document.createElement('span'); bdg.className = 'sub-ext-badge'; bdg.textContent = ext.badge;
+          node.appendChild(bdg);
+        }
+      }
+
+      node.setAttribute('data-sub-ext-item', '1');
+      node.setAttribute('data-ext-id', ext.id);
+      node.onclick = function() { window.openPanelExtension(panelKey, ext.id, ext.title); };
+      return node;
+    }
+
+    function attachExtensionsToPanelDOM(panelKey, items) {
+      if (!Array.isArray(items) || items.length === 0) return;
+      let mount = getPanelMenuMount(panelKey), container = mount.container;
+      if (!container || container.getAttribute('data-sheet-menu') === '1') return;
+
+      container.querySelectorAll('[data-sub-ext-item="1"]').forEach(el => el.remove());
+      if (mount.mode === 'sat-tab') container.style.flexWrap = 'wrap';
+
+      let logoutNode = (mount.mode === 'sidebar') ? findMenuAnchorNode(container, 'logout') : null;
+      let topAnchorNode = (mount.mode === 'sidebar') ? findMenuAnchorNode(container, 'main dashboard') : null;
+      let chainedAfterMap = {};
+
+      items.forEach(ext => {
+        let node = createExtensionMenuNode(panelKey, ext, mount.mode, mount.itemClass), placed = false;
+        if (ext.after) {
+          let key = ext.after.toLowerCase(), ref = chainedAfterMap[key] || findMenuAnchorNode(container, ext.after);
+          if (ref && ref.parentNode === container) { container.insertBefore(node, ref.nextSibling); chainedAfterMap[key] = node; placed = true; }
+        }
+        if (!placed && ext.before) {
+          let refBefore = findMenuAnchorNode(container, ext.before);
+          if (refBefore && refBefore.parentNode === container) { container.insertBefore(node, refBefore); placed = true; }
+        }
+        if (!placed && ext.position === 'first') { container.insertBefore(node, container.firstChild); placed = true; }
+        else if (!placed && ext.position === 'top') {
+          let topRef = chainedAfterMap['__top__'] || topAnchorNode;
+          if (topRef && topRef.parentNode === container) container.insertBefore(node, topRef.nextSibling);
+          else container.insertBefore(node, container.firstChild);
+          chainedAfterMap['__top__'] = node; placed = true;
+        }
+        if (!placed) {
+          if (logoutNode && logoutNode.parentNode === container) container.insertBefore(node, logoutNode);
+          else container.appendChild(node);
+        }
+      });
+    }
+
+    function loadAndAttachPanelExtensions(panelKey, expectedGen) {
+      const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
+      if (!mob || !pin) return;
+      if (window._panelExtMetaCache[panelKey]) attachExtensionsToPanelDOM(panelKey, window._panelExtMetaCache[panelKey]);
+
+      google.script.run
+        .withSuccessHandler(res => {
+          if (expectedGen !== window._panelRenderGen || !secCheck(res)) return;
+          if (res && res.success && Array.isArray(res.items)) {
+            window._panelExtMetaCache[panelKey] = res.items;
+            attachExtensionsToPanelDOM(panelKey, res.items);
+          }
+        })
+        .withFailureHandler(() => {})
+        .dispatchPanelExt('list', panelKey, '', '', null, '', mob, pin, dId, '', '');
+    }
+
+    window.refreshPanelExtensions = function(panelKey) {
+      if (!panelKey) return;
+      delete window._panelExtMetaCache[panelKey];
+      loadAndAttachPanelExtensions(panelKey, window._panelRenderGen);
+    };
+
+    window.openPanelExtension = function(panelKey, extId, extTitle) {
+      closeActivePanelSidebar(panelKey);
+      const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID(), uName = localStorage.getItem('uN') || '';
+      let extMeta = (window._panelExtMetaCache[panelKey] || []).find(e => e.id === extId) || null;
+      window._subExtReturnState = { panelKey: panelKey, wrapperId: getPanelWrapperId(panelKey) };
+
+      let hdr = document.getElementById('subExtHeader');
+      if (hdr) { hdr.className = getPanelHeaderClass(panelKey); hdr.classList.remove('hidden'); }
+      document.getElementById('subExtDashHeader').innerText = extTitle || (extMeta ? extMeta.title : 'Extension');
+      showP((extTitle || 'फीचर') + ' लोड हो रहा है...');
+
+      google.script.run
+        .withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          hideAllPanels();
+          const wrapper = document.getElementById('subExtContentWrapper');
+          wrapper.innerHTML = ui;
+          if (hdr) hdr.classList.toggle('hidden', (extMeta && extMeta.hideHeader === true) || !!wrapper.querySelector('[data-hide-ext-header="true"]'));
+          document.getElementById('subExtDashboard').classList.remove('hidden');
+          injectPanelScripts(wrapper, 'subext');
+          window.scrollTo(0, 0); hideP();
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', (err && err.message) ? err.message : 'एक्सटेंशन लोड नहीं हो सका।', 'error'); })
+        .dispatchPanelExt('ui', panelKey, extId, '', null, uName, mob, pin, dId, localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
+    };
+
+    window.closePanelExtension = function() {
+      document.querySelectorAll('script[data-panel-script="subext"]').forEach(el => el.remove());
+      let wrap = document.getElementById('subExtContentWrapper'); if (wrap) wrap.innerHTML = '';
+      document.getElementById('subExtDashboard').classList.add('hidden');
+      let ret = window._subExtReturnState; window._subExtReturnState = null;
+      if (ret && ret.wrapperId) {
+        let parentEl = document.getElementById(ret.wrapperId);
+        if (parentEl) { parentEl.classList.remove('hidden'); window.scrollTo(0, 0); return; }
+      }
+      showDynamicMenuOrInit();
+    };
+
+    window.callPanelExtAction = function(panelKey, extId, actionName, payload, onSuccess, onError) {
+      const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
+      google.script.run
+        .withSuccessHandler(res => { if (!secCheck(res)) return; if (typeof onSuccess === 'function') onSuccess(res); })
+        .withFailureHandler(err => {
+          if (typeof onError === 'function') onError(err);
+          else { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'एक्शन चलाने में समस्या आई।', 'error'); }
+        })
+        .dispatchPanelExt('action', panelKey, extId, actionName, payload, '', mob, pin, dId, '', '');
+    };
+
+    // =========================================================================
+    // 🔐 DUAL-CHANNEL OTP COUNTDOWN, FORGOT PIN PAGE & LOGIN CHALLENGE ENGINE
+    // =========================================================================
+    window._fpChannel = 'whatsapp';
+    window._lchState = null;
+    window._otpTimers = { fp: null, lch: null };
+
+    function fmtCountdownMmSs(sec) {
+      let s = Math.max(0, Math.ceil(Number(sec) || 0));
+      let d = Math.floor(s / 86400);
+      let h = Math.floor((s % 86400) / 3600);
+      let m = Math.floor((s % 3600) / 60);
+      let r = s % 60;
+      let hh = ('0' + h).slice(-2), mm = ('0' + m).slice(-2), ss = ('0' + r).slice(-2);
+      if (d > 0) return d + ' दिन ' + hh + ':' + mm + ':' + ss;
+      if (h > 0) return hh + ':' + mm + ':' + ss;
+      return mm + ':' + ss;
+    }
+
+    function applyOtpChannelUi(waBtnId, emBtnId, chosen, canWa, canEm) {
+      let wBtn = document.getElementById(waBtnId), eBtn = document.getElementById(emBtnId);
+      if (wBtn) {
+        wBtn.disabled = (canWa === false);
+        wBtn.className = 'otp-ch-btn' + (chosen === 'whatsapp' ? ' active-wa' : '');
+      }
+      if (eBtn) {
+        eBtn.disabled = (canEm === false);
+        eBtn.className = 'otp-ch-btn' + (chosen === 'email' ? ' active-em' : '');
+      }
+    }
+
+    function stopOtpCountdown(scope) {
+      if (window._otpTimers[scope]) { clearInterval(window._otpTimers[scope]); window._otpTimers[scope] = null; }
+      let btn = document.getElementById(scope === 'fp' ? 'fpSendBtn' : 'lchSendBtn');
+      let note = document.getElementById(scope === 'fp' ? 'fpTimerNote' : 'lchTimerNote');
+      if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+      if (note) note.innerText = '';
+    }
+
+    function startOtpCountdown(scope, totalSec, sentAlready) {
+      stopOtpCountdown(scope);
+      let rem = Math.max(0, Math.ceil(Number(totalSec) || 0));
+      let btn = document.getElementById(scope === 'fp' ? 'fpSendBtn' : 'lchSendBtn');
+      let note = document.getElementById(scope === 'fp' ? 'fpTimerNote' : 'lchTimerNote');
+      let readyLabel = sentAlready ? '<i class="fa-solid fa-rotate-right"></i> RESEND OTP' : '<i class="fa-solid fa-paper-plane"></i> SEND OTP';
+      if (rem <= 0) {
+        if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.innerHTML = readyLabel; }
+        if (note) note.innerText = '';
+        return;
+      }
+
+      const paint = function() {
+        if (rem <= 0) {
+          stopOtpCountdown(scope);
+          if (btn) btn.innerHTML = readyLabel;
+          return;
+        }
+        let disp = fmtCountdownMmSs(rem);
+        if (btn) {
+          btn.disabled = true; btn.style.opacity = '0.68';
+          btn.innerHTML = '<i class="fa-solid fa-clock"></i> पुनः भेजें (' + disp + ')';
+        }
+        if (note) note.innerText = '⏱️ अगला OTP ' + disp + ' बाद भेज सकते हैं';
+      };
+      paint();
+      window._otpTimers[scope] = setInterval(function() { rem--; paint(); }, 1000);
+    }
+
+    function completeLoginSuccess(m, res) {
+      stopOtpCountdown('lch');
+      window._lchState = null;
+      localStorage.setItem('uM', m); localStorage.setItem('uP', res.token); localStorage.setItem('uN', res.name);
+      localStorage.setItem('activeRole', res.finalRole); localStorage.setItem('uDists', JSON.stringify(res.dists));
+      localStorage.setItem('uTehsils', JSON.stringify(res.allowedTehsils));
+      localStorage.setItem('uAdminDists', JSON.stringify(res.adminDists || []));
+      localStorage.setItem('isSysAdmin', res.isSysAdmin ? '1' : '0');
+      localStorage.setItem('isOwnerOrDev', res.isOwnerOrDev ? '1' : '0');
+      if (res.panels) localStorage.setItem('uPanels', JSON.stringify(res.panels));
+      gwEmitEvent('loginSuccess', { mob: m, res: res });
+      showDynamicMenuOrInit();
+    }
+
+    function backToLoginPage() {
+      stopOtpCountdown('fp'); stopOtpCountdown('lch');
+      window._lchState = null;
+      hideAllPanels();
+      document.getElementById('loginPage').classList.remove('hidden');
+      window.scrollTo(0, 0);
+    }
+
+    function selectForgotChannel(ch) {
+      window._fpChannel = (ch === 'email') ? 'email' : 'whatsapp';
+      applyOtpChannelUi('fpChWa', 'fpChEm', window._fpChannel, true, true);
+    }
+
+    function openForgotPage() {
+      stopOtpCountdown('fp');
+      let typedMob = String(document.getElementById('uMob').value || '').trim();
+      let fpMobEl = document.getElementById('fpMob');
+      if (fpMobEl) fpMobEl.value = typedMob;
+      document.getElementById('fpOTP').value = '';
+      document.getElementById('fpNewPin').value = '';
+      document.getElementById('fpVerifySection').classList.add('hidden');
+      let sBtn = document.getElementById('fpSendBtn');
+      if (sBtn) sBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> SEND OTP';
+      selectForgotChannel('whatsapp');
+      hideAllPanels();
+      document.getElementById('forgotPage').classList.remove('hidden');
+      window.scrollTo(0, 0);
+      if (fpMobEl && !typedMob) fpMobEl.focus();
+    }
+
+    function sendForgotOtp() {
+      const m = String(document.getElementById('fpMob').value || '').trim();
+      if (!m) return Swal.fire('त्रुटि', 'कृपया अपना मोबाइल नंबर या ईमेल डालें!', 'warning');
+      let ch = window._fpChannel || 'whatsapp';
+      showP(ch === 'whatsapp' ? 'WhatsApp पर OTP भेजा जा रहा है...' : 'Email पर OTP भेजा जा रहा है...');
+      google.script.run
+        .withSuccessHandler(res => {
+          hideP();
+          if (res && res.waitSec > 0) startOtpCountdown('fp', res.waitSec, !!(res && res.success));
+          if (res && res.success) {
+            document.getElementById('fpVerifySection').classList.remove('hidden');
+            let b = document.getElementById('fpSentBanner');
+            if (b) b.innerText = res.msg || 'OTP भेज दिया गया है! नीचे OTP और नया पिन भरें।';
+            Swal.fire('OTP भेजा गया', res.msg || 'OTP भेज दिया गया है!', 'success').then(() => {
+              let oEl = document.getElementById('fpOTP'); if (oEl) oEl.focus();
+            });
+          } else {
+            if (res && res.fallbackSuggested && ch === 'whatsapp') selectForgotChannel('email');
+            Swal.fire('सूचना', (res && res.msg) ? res.msg : 'OTP भेजने में समस्या आई।', 'warning');
+          }
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजते समय सर्वर एरर आया।', 'error'); })
+        .sendOTPEmail(m, ch);
+    }
+
+    function handleReset() {
+      const m = String(document.getElementById('fpMob').value || '').trim();
+      const otp = String(document.getElementById('fpOTP').value || '').trim();
+      const rawPin = String(document.getElementById('fpNewPin').value || '').trim();
+      if (!m) return Swal.fire('त्रुटि', 'पहले अपना मोबाइल नंबर या ईमेल डालें!', 'warning');
+      if (!/^\d{4,8}$/.test(otp)) return Swal.fire('त्रुटि', 'कृपया मान्य 6-अंकीय OTP भरें!', 'warning');
+      if (rawPin.length < 4) return Swal.fire('त्रुटि', 'सुरक्षा के लिए नया PIN कम से कम 4 अक्षरों का होना चाहिए!', 'warning');
+      showP("पिन रीसेट हो रहा है...");
+      google.script.run
+        .withSuccessHandler(res => {
+          hideP();
+          if (res && !res.success && res.waitSec > 0) {
+            startOtpCountdown('fp', res.waitSec, false);
+            document.getElementById('fpOTP').value = '';
+            document.getElementById('fpVerifySection').classList.add('hidden');
+          }
+          Swal.fire(res && res.success ? 'सफल' : 'त्रुटि', (res && res.msg) ? res.msg : 'पिन रीसेट विफल रहा।', res && res.success ? 'success' : 'error')
+            .then(() => {
+              if (res && res.success) {
+                document.getElementById('uMob').value = m;
+                document.getElementById('uPin').value = '';
+                document.getElementById('fpOTP').value = '';
+                document.getElementById('fpNewPin').value = '';
+                document.getElementById('fpVerifySection').classList.add('hidden');
+                backToLoginPage();
+              }
+            });
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'पिन रीसेट के समय सर्वर एरर आया।', 'error'); })
+        .verifyAndReset(m, otp, safeBase64Encode(rawPin));
+    }
+
+    function selectLoginOtpChannel(ch) {
+      if (!window._lchState) return;
+      let canWa = !!(window._lchState.channels && window._lchState.channels.whatsapp);
+      let canEm = !!(window._lchState.channels && window._lchState.channels.email);
+      let chosen = (ch === 'email' && canEm) ? 'email' : (canWa ? 'whatsapp' : 'email');
+      window._lchState.selectedChannel = chosen;
+      applyOtpChannelUi('lchChWa', 'lchChEm', chosen, canWa, canEm);
+    }
+
+    function openLoginOtpChallenge(m, res) {
+      stopOtpCountdown('lch');
+      let canWa = !!(res.channels && res.channels.whatsapp);
+      let canEm = !!(res.channels && res.channels.email);
+      window._lchState = {
+        mob: m,
+        token: res.challengeToken,
+        channels: { whatsapp: canWa, email: canEm },
+        selectedChannel: canWa ? 'whatsapp' : 'email'
+      };
+
+      document.getElementById('lchReasonBox').innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ' + clientEscapeHtml(res.reason || 'नए डिवाइस से लॉगिन की पुष्टि के लिए OTP आवश्यक है');
+      document.getElementById('lchMaskedPhone').innerText = canWa ? (res.maskedPhone || 'Available') : 'उपलब्ध नहीं';
+      document.getElementById('lchMaskedEmail').innerText = canEm ? (res.maskedEmail || 'Available') : 'रजिस्टर नहीं';
+      document.getElementById('lchOtpInput').value = '';
+      document.getElementById('lchVerifyBox').classList.add('hidden');
+      let sBtn = document.getElementById('lchSendBtn');
+      if (sBtn) sBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> SEND OTP';
+
+      selectLoginOtpChannel(window._lchState.selectedChannel);
+      hideAllPanels();
+      document.getElementById('loginOtpPage').classList.remove('hidden');
+      window.scrollTo(0, 0);
+      if (res.waitSec && res.waitSec > 0) startOtpCountdown('lch', res.waitSec, false);
+    }
+
+    function sendLoginOtpNow() {
+      if (!window._lchState || !window._lchState.token) return backToLoginPage();
+      let ch = window._lchState.selectedChannel || 'whatsapp';
+      showP(ch === 'whatsapp' ? 'WhatsApp पर OTP भेजा जा रहा है...' : 'Email पर OTP भेजा जा रहा है...');
+      google.script.run
+        .withSuccessHandler(res => {
+          hideP();
+          if (res && res.expired) {
+            Swal.fire('सत्र समाप्त', res.msg || 'कृपया दोबारा लॉगिन करें।', 'warning').then(() => backToLoginPage());
+            return;
+          }
+          if (res && res.waitSec > 0) startOtpCountdown('lch', res.waitSec, !!(res && res.success));
+          if (res && res.success) {
+            document.getElementById('lchVerifyBox').classList.remove('hidden');
+            document.getElementById('lchSentBanner').innerText = res.msg || 'OTP भेज दिया गया है!';
+            window.gwShowToast('✅ ' + (res.msg || 'OTP भेज दिया गया है!'));
+            let inp = document.getElementById('lchOtpInput'); if (inp) inp.focus();
+          } else {
+            if (res && res.fallbackSuggested && ch === 'whatsapp' && window._lchState && window._lchState.channels && window._lchState.channels.email) {
+              selectLoginOtpChannel('email');
+            }
+            Swal.fire('सूचना', (res && res.msg) ? res.msg : 'OTP भेजने में समस्या आई।', 'warning');
+          }
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजने में समस्या आई।', 'error'); })
+        .sendLoginChallengeOtp(window._lchState.token, ch);
+    }
+
+    function verifyLoginChallenge() {
+      if (!window._lchState || !window._lchState.token) return backToLoginPage();
+      let otp = String(document.getElementById('lchOtpInput').value || '').trim();
+      if (!/^\d{4,8}$/.test(otp)) return Swal.fire('त्रुटि', 'कृपया मान्य 6-अंकीय OTP भरें!', 'warning');
+      let pendingMob = window._lchState.mob;
+
+      showP('OTP सत्यापित हो रहा है...');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            completeLoginSuccess(pendingMob, res);
+          } else {
+            hideP();
+            if (res && res.expired) {
+              Swal.fire('सत्र समाप्त', res.msg || 'कृपया दोबारा लॉगिन करें।', 'error').then(() => backToLoginPage());
+            } else {
+              Swal.fire('सत्यापन असफल', (res && res.msg) ? res.msg : 'गलत OTP!', 'error');
+            }
+          }
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP सत्यापन में एरर आया।', 'error'); })
+        .verifyLoginChallengeOtp(window._lchState.token, otp, getDevID());
+    }
+
+    function handleAuthResult(res) {
+      if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
+      if (!secCheck(res)) return;
+      if (res && res.serverError) {
+        hideP();
+        Swal.fire({ title: 'प्रमाणीकरण त्रुटि', text: res.msg || 'सर्वर से डेटा लोड नहीं हो सका।', icon: 'error', showCancelButton: true, confirmButtonText: '🔄 फिर से कोशिश करें', cancelButtonText: 'लॉगिन पेज' })
+          .then(r => { if (r.isConfirmed) checkAuth(); else logout(true); });
+        return;
+      }
+      if (res && res.success) {
+        localStorage.setItem('uN', res.name || '');
+        localStorage.setItem('uDists', JSON.stringify(res.dists || []));
+        localStorage.setItem('uTehsils', JSON.stringify(res.allowedTehsils || {}));
+        localStorage.setItem('activeRole', res.finalRole || 'user');
+        localStorage.setItem('uAdminDists', JSON.stringify(res.adminDists || []));
+        localStorage.setItem('isSysAdmin', res.isSysAdmin ? '1' : '0');
+        localStorage.setItem('isOwnerOrDev', res.isOwnerOrDev ? '1' : '0');
+        let finalPanels = Array.isArray(res.panels) ? res.panels.slice() : [];
+        let rLow = String(res.finalRole || "").toLowerCase();
+        if ((rLow === 'admin' || rLow === 'developer' || rLow === 'sheet_admin') && !finalPanels.includes('admin')) finalPanels.unshift('admin');
+        if (finalPanels.length > 0) localStorage.setItem('uPanels', JSON.stringify(finalPanels));
+        gwEmitEvent('authReady', { res: res });
+        showDynamicMenuOrInit();
+      } else { hideP(); logout(true); }
+    }
+
+    function checkAuth() {
+      const mob = (localStorage.getItem('uM') || '').trim(), storedPin = getStoredPin();
+      if (!mob || !storedPin) { hideP(); document.getElementById('loginPage').classList.remove('hidden'); return; }
+      showP("प्रमाणीकरण हो रहा है...");
+
+      let authCompleted = false;
+      if (window.authWatchdogTimer) clearTimeout(window.authWatchdogTimer);
+      window.authWatchdogTimer = setTimeout(() => {
+        if (!authCompleted) {
+          authCompleted = true; hideP();
+          Swal.fire({ title: 'नेटवर्क धीमा है', text: 'प्रमाणीकरण में अधिक समय लग रहा है। कृपया पुनः प्रयास करें।', icon: 'warning', showCancelButton: true, confirmButtonText: '🔄 पुनः प्रयास करें', cancelButtonText: 'लॉगिन पेज' })
+            .then(r => { if (r.isConfirmed) checkAuth(); else logout(); });
+        }
+      }, 15000);
+
+      google.script.run
+        .withSuccessHandler(res => { if (authCompleted) return; authCompleted = true; handleAuthResult(res); })
+        .withFailureHandler(err => {
+          if (authCompleted) return; authCompleted = true;
+          if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
+          hideP();
+          Swal.fire({ title: 'सर्वर त्रुटि', text: (err && err.message) ? err.message : 'सर्वर से संपर्क नहीं हो सका।', icon: 'error', showCancelButton: true, confirmButtonText: '🔄 फिर से कोशिश करें', cancelButtonText: 'लॉगिन पेज' })
+            .then(r => { if (r.isConfirmed) checkAuth(); else logout(); });
+        })
+        .validateAndFetchWithPlugins(mob, getDevID(), localStorage.getItem('activeRole') || 'user', storedPin, 'auto');
+    }
+
+    function handleLogin() {
+      const m = String(document.getElementById('uMob').value || '').trim();
+      const rawP = String(document.getElementById('uPin').value || '');
+      if (!m || !rawP) return Swal.fire('नोटिस', 'विवरण भरें!', 'info');
+
+      let trackData = { ip: window.clientNetwork.ip, loc: window.clientNetwork.loc, pin: window.clientNetwork.pin, isp: window.clientNetwork.isp, browser: navigator.userAgent, os: navigator.platform, screen: window.screen.width + "x" + window.screen.height };
+      showP("लॉगिन हो रहा है...");
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.success) {
+            completeLoginSuccess(m, res);
+          } else if (res && res.otpRequired) {
+            hideP();
+            openLoginOtpChallenge(m, res);
+          } else {
+            hideP();
+            Swal.fire('लॉगिन असफल', (res && res.msg) ? res.msg : 'लॉगिन विफल रहा!', 'error');
+          }
+        })
+        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'लॉगिन के समय सर्वर एरर आया।', 'error'); })
+        .processLoginWithTracking(m, safeBase64Encode(rawP), getDevID(), 'auto', trackData);
+    }
+
+    window.showDynamicMenuOrInit = function() {
+      try {
+        window._panelRenderGen++;
+        window._subExtReturnState = null;
+        window._activePanelBackHandler = null;
+        document.querySelectorAll('script[data-panel-script="subext"]').forEach(el => el.remove());
+        let subWrap = document.getElementById('subExtContentWrapper'); if (subWrap) subWrap.innerHTML = '';
+
+        let activeRole = String(localStorage.getItem('activeRole') || '').toLowerCase();
+        let panels = [];
+        try { panels = JSON.parse(localStorage.getItem('uPanels') || '[]'); } catch (e) { panels = []; }
+        if (!Array.isArray(panels)) panels = [];
+
+        if (activeRole === 'admin' || activeRole === 'developer') {
+          if (window.sysDropdowns && Array.isArray(window.sysDropdowns.roles)) {
+            let livePanels = [];
+            ['attendance', 'user', 'social'].forEach(p => { if (gwIsPanelEnabledClient(p, window.sysDropdowns)) livePanels.push(p); });
+            window.sysDropdowns.roles.forEach(r => {
+              let cleanR = String(r || '').trim();
+              if (cleanR && !isBuiltInGatewayRoleClient(cleanR)) {
+                let pKey = 'plugin:' + cleanR;
+                if (!livePanels.includes(pKey)) livePanels.push(pKey);
+              }
+            });
+            livePanels.push('admin');
+            panels = livePanels;
+          } else if (!panels.includes('admin')) {
+            panels.push('admin');
+          }
+          localStorage.setItem('uPanels', JSON.stringify(panels));
+        } else if (activeRole === 'sheet_admin') {
+          if (!panels.includes('admin')) panels.push('admin');
+        } else if (panels.length === 0) {
+          panels = ['user'];
+        }
+
+        hideAllPanels(); window.scrollTo(0, 0);
+
+        if (panels.length === 1) {
+          loadDashboard(panels[0]);
+        } else {
+          document.getElementById('dmUserName').innerText = localStorage.getItem('uN') || "User";
+          let html = "";
+          if (panels.includes('attendance')) html += '<button type="button" class="menu-btn" onclick="loadDashboard(\'attendance\')" style="background:#27ae60; color:white;"><i class="fa-solid fa-hands-praying"></i> SATSANG ATTENDANCE</button>';
+          if (panels.includes('user')) html += '<button type="button" class="menu-btn" onclick="loadDashboard(\'user\')" style="background:#0088cc; color:white;"><i class="fa-solid fa-user"></i> SANGAT RECORD</button>';
+          if (panels.includes('social')) html += '<button type="button" class="menu-btn" onclick="loadDashboard(\'social\')" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color:white; border:none; width:100% !important; display:flex !important;"><i class="fa-brands fa-whatsapp" style="font-size:18px;"></i> SOCIAL MEDIA RECORDS</button>';
+
+          let pluginColors = ['linear-gradient(135deg, #11998e 0%, #38ef7d 100%)', 'linear-gradient(135deg, #f7971e 0%, #ffd200 100%)', 'linear-gradient(135deg, #396afc 0%, #2948ff 100%)', 'linear-gradient(135deg, #ec008c 0%, #fc6767 100%)', 'linear-gradient(135deg, #8e2de2 0%, #4a00e0 100%)'];
+          let pColorIdx = 0;
+          panels.forEach(p => {
+            if (typeof p === 'string' && p.startsWith('plugin:')) {
+              let pluginName = p.substring(7).trim();
+              if (pluginName) {
+                let bgGrad = pluginColors[pColorIdx++ % pluginColors.length];
+                html += '<button type="button" class="menu-btn" data-plugin-mode="' + clientEscapeHtml(p) + '" onclick="loadDashboard(this.getAttribute(\'data-plugin-mode\'))" style="background:' + bgGrad + '; color:white; border:none; width:100% !important; display:flex !important;"><i class="fa-solid fa-puzzle-piece"></i> ' + clientEscapeHtml(pluginName.toUpperCase()) + '</button>';
+              }
+            }
+          });
+          if (panels.includes('admin')) html += '<button type="button" class="menu-btn" onclick="loadDashboard(\'admin\')" style="background:#34495e; color:white;"><i class="fa-solid fa-key"></i> ADMIN PANEL</button>';
+
+          document.getElementById('dynamicButtons').innerHTML = html;
+          document.getElementById('dynamicMenu').classList.remove('hidden');
+          hideP();
+          gwEmitEvent('menuShown', { panels: panels });
+        }
+      } catch (uiErr) { hideP(); Swal.fire('UI त्रुटि', uiErr.message, 'error'); }
+    };
+
+    function loadDashboard(mode) {
+      localStorage.setItem('reqMode', mode);
+      document.getElementById('dynamicMenu').classList.add('hidden');
+      fastInit();
+    }
+
+    function fastInit() {
+      let activeRole = String(localStorage.getItem('activeRole') || '').toLowerCase(), reqMode = localStorage.getItem('reqMode'), uName = localStorage.getItem('uN'), currentMob = (localStorage.getItem('uM') || '').trim();
+      let isAnyAdminRole = (activeRole === 'admin' || activeRole === 'developer' || activeRole === 'sheet_admin');
+      let curGen = ++window._panelRenderGen;
+      window._activePanelBackHandler = null;
+      hideAllPanels();
+
+      let panels = []; try { panels = JSON.parse(localStorage.getItem('uPanels') || '[]'); } catch (e) { panels = []; }
+      if (!Array.isArray(panels)) panels = [];
+      if (reqMode && panels.length > 0 && !panels.includes(reqMode)) { showDynamicMenuOrInit(); return; }
+
+      if (reqMode === 'attendance') {
+        document.getElementById('attDashHeader').innerText = "अटेंडेंस: " + uName;
+        showP("पोर्टल लोड हो रहा है...");
+        google.script.run.withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          const attCont = document.querySelector('#attendanceDashboard .container');
+          attCont.innerHTML = ui;
+          document.getElementById('attendanceDashboard').classList.remove('hidden');
+          injectPanelScripts(attCont, 'attendance');
+          loadAndAttachPanelExtensions('attendance', curGen);
+          hideP();
+          gwEmitEvent('panelLoaded', { panel: 'attendance' });
+        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getSatsangUI(currentMob, getStoredPin(), getDevID());
+        startHeartbeat(); return;
+      }
+
+      if (reqMode === 'social') {
+        showP("पोर्टल लोड हो रहा है...");
+        google.script.run.withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          const wrapper = document.querySelector('#socialContentWrapper');
+          wrapper.innerHTML = ui;
+          document.getElementById('socialDashboard').classList.remove('hidden');
+          injectPanelScripts(wrapper, 'social');
+          loadAndAttachPanelExtensions('social', curGen);
+          hideP();
+          gwEmitEvent('panelLoaded', { panel: 'social' });
+        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getSocialMediaUI(currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'));
+        startHeartbeat(); return;
+      }
+
+      if (reqMode && reqMode.startsWith('plugin:')) {
+        let pluginRoleName = reqMode.substring(7).trim(), pHdr = document.getElementById('customPluginHeader');
+        if (pHdr) pHdr.classList.remove('hidden');
+        document.getElementById('pluginDashHeader').innerText = pluginRoleName + (uName ? " : " + uName : "");
+        showP(pluginRoleName + " लोड हो रहा है...");
+        google.script.run.withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          const wrapper = document.getElementById('customPluginContentWrapper');
+          wrapper.innerHTML = ui;
+          if (pHdr) pHdr.classList.toggle('hidden', !!wrapper.querySelector('[data-hide-gateway-header="true"]'));
+          document.getElementById('customPluginDashboard').classList.remove('hidden');
+          injectPanelScripts(wrapper, 'plugin');
+          loadAndAttachPanelExtensions(reqMode, curGen);
+          hideP();
+          gwEmitEvent('panelLoaded', { panel: reqMode });
+        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message || 'मॉड्यूल लोड करने में समस्या आई!', 'error'); showDynamicMenuOrInit(); }).loadDynamicPluginUI(pluginRoleName, uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
+        startHeartbeat(); return;
+      }
+
+      if (reqMode === 'admin' && isAnyAdminRole) {
+        showP("एडमिन सिस्टम लोड हो रहा है...");
+        google.script.run.withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          const wrapper = document.getElementById('adminDashboardWrapper');
+          wrapper.innerHTML = ui; wrapper.classList.remove('hidden');
+          injectPanelScripts(wrapper, 'admin');
+          loadAndAttachPanelExtensions('admin', curGen);
+          setTimeout(() => { if (typeof switchAdminView === 'function') switchAdminView('roles'); else hideP(); }, 100);
+          gwEmitEvent('panelLoaded', { panel: 'admin' });
+        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getAdminPanelUI(uName, currentMob, getStoredPin(), getDevID());
+      } else {
+        if (!isAnyAdminRole && panels.length > 0 && !panels.includes('user')) { showDynamicMenuOrInit(); return; }
+        showP("यूज़र सिस्टम लोड हो रहा है...");
+        google.script.run.withSuccessHandler(ui => {
+          if (!secCheck(ui)) return;
+          const wrapper = document.getElementById('userDashboardWrapper');
+          wrapper.innerHTML = ui; wrapper.classList.remove('hidden');
+          injectPanelScripts(wrapper, 'user');
+          loadAndAttachPanelExtensions('user', curGen);
+          let allowed = []; try { allowed = JSON.parse(localStorage.getItem('uDists') || '[]'); } catch (e) { allowed = []; }
+          if (Array.isArray(allowed) && allowed.length > 0) setTimeout(() => { if (typeof switchDistrict === 'function') switchDistrict(allowed[0]); else hideP(); }, 100);
+          else hideP();
+          gwEmitEvent('panelLoaded', { panel: 'user' });
+        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getUsersPanelUI(uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
+      }
+      startHeartbeat();
+    }
+
+    function startHeartbeat() {
+      function sendPing() {
+        const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
+        if (document.visibilityState === 'visible' && mob && pin) {
+          google.script.run.withSuccessHandler(res => { if (!secCheck(res)) return; }).updateHeartbeat(mob, pin, dId);
+        }
+      }
+      sendPing();
+      if (window.hbTimer) clearInterval(window.hbTimer);
+      window.hbTimer = setInterval(sendPing, 60000);
+      if (!window.hbListenerAdded) {
+        document.addEventListener("visibilitychange", function() { if (document.visibilityState === 'visible') sendPing(); });
+        window.hbListenerAdded = true;
+      }
+    }
+
+    function logout(skipServerRevoke) {
+      const oldMob = (localStorage.getItem('uM') || '').trim();
+      const oldPin = getStoredPin();
+      const oldDevId = getDevID();
+
+      if (!skipServerRevoke && oldMob && oldPin) {
+        try {
+          google.script.run
+            .withSuccessHandler(function() {})
+            .withFailureHandler(function() {})
+            .logoutSession(oldMob, oldPin, oldDevId);
+        } catch (e) {}
+      }
+
+      if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
+      stopOtpCountdown('fp'); stopOtpCountdown('lch');
+      window._lchState = null;
+      window._panelRenderGen++; window._panelExtMetaCache = {}; window._subExtReturnState = null; window._activePanelBackHandler = null; window._gwBackExitTs = 0;
+
+      let savedDevId = localStorage.getItem('device_id'); localStorage.clear(); if (savedDevId) localStorage.setItem('device_id', savedDevId);
+      hideAllPanels();
+
+      document.getElementById('adminDashboardWrapper').innerHTML = "";
+      document.getElementById('userDashboardWrapper').innerHTML = "";
+      document.querySelector('#attendanceDashboard .container').innerHTML = "";
+      document.getElementById('socialContentWrapper').innerHTML = "";
+      let customWrap = document.getElementById('customPluginContentWrapper'); if (customWrap) customWrap.innerHTML = "";
+      let subWrap = document.getElementById('subExtContentWrapper'); if (subWrap) subWrap.innerHTML = "";
+
+      document.querySelectorAll('script[data-panel-script]').forEach(el => el.remove());
+      document.getElementById('loginPage').classList.remove('hidden'); hideP();
+      document.getElementById('uMob').value = ""; document.getElementById('uPin').value = "";
+      document.getElementById('fpMob').value = ""; document.getElementById('fpOTP').value = ""; document.getElementById('fpNewPin').value = "";
+      document.getElementById('lchOtpInput').value = "";
+      if (window.hbTimer) clearInterval(window.hbTimer);
+      gwEmitEvent('logout', {});
+    }
+  </script>
+</body>
+</html>
