@@ -9,7 +9,7 @@
   "use strict";
 
   // 🔒 Live karte samay apna real Cloudflare Pages URL yahan replace karein (no trailing slash)
-  const CF_API_BASE = "https://REPLACE-WITH-YOUR-PAGES-PROJECT.pages.dev".replace(/\/+$/, "");
+  const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
 
   const CLIENT_HEADER_VALUE = "mzp-cf-ui-v1";
   const DEFAULT_TIMEOUT_MS = 35000;
