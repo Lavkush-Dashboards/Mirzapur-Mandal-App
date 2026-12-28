@@ -3,30 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    
+
     <meta name="theme-color" content="#ffffff">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    
+
     <title>Mirzapur Mandal App</title>
-    
+
+    <!-- Backup Apps Script preconnect (Apps Script delete hone par hata sakte hain) -->
     <link rel="preconnect" href="https://script.google.com">
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="dns-prefetch" href="https://script.google.com">
     <link rel="dns-prefetch" href="https://script.googleusercontent.com">
-    
+
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon.png">
-    
+
     <style>
         /* touch-action: manipulation jodne se tap/click turant register hota hai */
-        body, html { 
-            margin: 0; padding: 0; height: 100%; width: 100%; 
-            overflow: hidden; background-color: #ffffff; 
-            font-family: sans-serif; touch-action: manipulation; 
+        body, html {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            overflow: hidden; background-color: #ffffff;
+            font-family: sans-serif; touch-action: manipulation;
         }
-        
+
         #loading-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: #ffffff; display: flex; flex-direction: column;
@@ -52,43 +53,163 @@
         <div id="loading-text">Mirzapur Mandal App लोड हो रहा है...</div>
     </div>
 
-    <iframe id="appFrame" 
-            src="https://script.google.com/macros/s/AKfycbxNpiAoEV8xrhD-dsQhUy2Z4Y5iYiVQzyfOQu3FBJvRyrHnEYVE3d5l6ISH5aaaumc/exec"
+    <iframe id="appFrame"
             allow="geolocation; microphone; camera"
-            loading="eager"
-            onload="hideLoader()"></iframe>
+            loading="eager"></iframe>
 
     <script>
-        // Service worker ko UI load hone ke baad register karein taaki App khulte hi hang na ho
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW setup failed:', err));
-            });
-        }
+        (function initSmartRouter() {
+            "use strict";
 
-        function hideLoader() {
-            const loader = document.getElementById('loading-overlay');
-            const frame = document.getElementById('appFrame');
-            
-            loader.style.opacity = '0';
-            setTimeout(() => {
-                loader.style.display = 'none';
-                frame.classList.add('loaded');
-            }, 300);
-        }
+            // 🔒 Live karte samay apna real Cloudflare Pages URL yahan replace karein (no trailing slash)
+            // Note: Keep this synced with cloudflare-ui/core/rpc-bridge.js
+            const CF_API_BASE = "https://REPLACE-WITH-YOUR-PAGES-PROJECT.pages.dev".replace(/\/+$/, "");
+            const CF_UI_URL = "./cloudflare-ui/app.html";
 
-        setTimeout(() => {
-            const loader = document.getElementById('loading-overlay');
-            if (loader.style.display !== 'none') {
+            // Existing GitHub Actions workflow isi placeholder ko Apps Script URL se replace karega
+            const GAS_BACKUP_URL = "https://script.google.com/macros/s/AKfycbxNpiAoEV8xrhD-dsQhUy2Z4Y5iYiVQzyfOQu3FBJvRyrHnEYVE3d5l6ISH5aaaumc/exec";
+
+            const MODE_CHECK_TIMEOUT_MS = 2000;
+            const LOADER_FAILSAFE_MS = 8000;
+
+            const isCfConfigured = /^https:\/\//i.test(CF_API_BASE) && CF_API_BASE.indexOf("REPLACE-WITH-YOUR-PAGES-PROJECT") === -1;
+            const hasGasBackup = /^https:\/\//i.test(GAS_BACKUP_URL) && GAS_BACKUP_URL.indexOf("https://script.google.com/macros/s/AKfycbxNpiAoEV8xrhD-dsQhUy2Z4Y5iYiVQzyfOQu3FBJvRyrHnEYVE3d5l6ISH5aaaumc/exec") === -1;
+
+            const loader = document.getElementById("loading-overlay");
+            const loadingText = document.getElementById("loading-text");
+            const frame = document.getElementById("appFrame");
+
+            let targetAssigned = false;
+            let hideTimer = null;
+            let failsafeTimer = null;
+
+            // Dynamic preconnect for real Cloudflare Pages origin
+            if (isCfConfigured) {
+                try {
+                    const pc = document.createElement("link");
+                    pc.rel = "preconnect";
+                    pc.href = CF_API_BASE;
+                    pc.crossOrigin = "anonymous";
+                    document.head.appendChild(pc);
+                } catch (_) {}
+            }
+
+            // Service worker ko UI load hone ke baad register karein taaki App khulte hi hang na ho
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", function () {
+                    navigator.serviceWorker.register("sw.js").catch(function (err) {
+                        console.log("SW setup failed:", err);
+                    });
+                });
+            }
+
+            function showLoader(msg) {
+                if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+                if (loadingText && msg) loadingText.textContent = msg;
+                frame.classList.remove("loaded");
+                loader.style.display = "flex";
+                loader.style.opacity = "1";
+            }
+
+            function hideLoader() {
+                if (failsafeTimer) { clearTimeout(failsafeTimer); failsafeTimer = null; }
+                if (loader.style.display === "none") return;
+                loader.style.opacity = "0";
+                hideTimer = setTimeout(function () {
+                    loader.style.display = "none";
+                    frame.classList.add("loaded");
+                }, 300);
+            }
+
+            function loadTarget(mode) {
+                const useGas = (mode === "apps_script" && hasGasBackup);
+                const nextSrc = useGas ? GAS_BACKUP_URL : CF_UI_URL;
+
+                showLoader(useGas ? "Mirzapur Mandal App (Backup) लोड हो रहा है..." : "Mirzapur Mandal App लोड हो रहा है...");
+                targetAssigned = true;
+
+                if (failsafeTimer) clearTimeout(failsafeTimer);
+                failsafeTimer = setTimeout(hideLoader, LOADER_FAILSAFE_MS);
+
+                frame.src = nextSrc;
+            }
+
+            frame.addEventListener("load", function () {
+                if (!targetAssigned) return;
                 hideLoader();
-            }
-        }, 8000); 
+            });
 
-        window.addEventListener("message", (event) => {
-            if (event.data === "logged_out") {
-                location.reload(); 
+            async function fetchActiveServerMode() {
+                const controller = typeof AbortController === "function" ? new AbortController() : null;
+                const timerId = controller
+                    ? setTimeout(function () {
+                        try { controller.abort(); } catch (_) {}
+                    }, MODE_CHECK_TIMEOUT_MS)
+                    : null;
+
+                try {
+                    // Simple GET (no custom header) to avoid extra CORS OPTIONS preflight delay
+                    const resp = await fetch(CF_API_BASE + "/api/server-mode", {
+                        method: "GET",
+                        mode: "cors",
+                        credentials: "omit",
+                        cache: "no-store",
+                        signal: controller ? controller.signal : undefined
+                    });
+                    if (!resp.ok) throw new Error("HTTP " + resp.status);
+                    const data = await resp.json();
+                    if (!data || data.ok !== true) throw new Error("Invalid mode payload");
+                    if (data.allowFailover === false) return "cloudflare";
+                    return data.mode === "apps_script" ? "apps_script" : "cloudflare";
+                } finally {
+                    if (timerId) clearTimeout(timerId);
+                }
             }
-        }, false);
+
+            async function resolveInitialMode() {
+                if (!isCfConfigured) {
+                    return hasGasBackup ? "apps_script" : "cloudflare";
+                }
+                try {
+                    return await fetchActiveServerMode();
+                } catch (_) {
+                    // Cloudflare unreachable/timeout: auto-failover to Apps Script if backup exists
+                    return hasGasBackup ? "apps_script" : "cloudflare";
+                }
+            }
+
+            function isTrustedLoggedOutOrigin(origin) {
+                if (!origin) return false;
+                if (origin === window.location.origin) return true;
+                if (origin === "https://script.google.com") return true;
+                return /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/i.test(origin);
+            }
+
+            window.addEventListener("message", function (event) {
+                // Existing logout reload handler (now origin-verified)
+                if (event.data === "logged_out" && isTrustedLoggedOutOrigin(event.origin)) {
+                    location.reload();
+                    return;
+                }
+
+                // Live 1-Click Server Switcher handler from cloudflare-ui/app.html
+                if (
+                    event.origin === window.location.origin &&
+                    event.data &&
+                    typeof event.data === "object" &&
+                    event.data.type === "mzp_server_mode_changed"
+                ) {
+                    const requestedMode = String(event.data.mode || "").trim().toLowerCase();
+                    if (requestedMode === "cloudflare") {
+                        loadTarget("cloudflare");
+                    } else if (requestedMode === "apps_script" && hasGasBackup) {
+                        loadTarget("apps_script");
+                    }
+                }
+            }, false);
+
+            resolveInitialMode().then(loadTarget);
+        })();
     </script>
 </body>
 </html>
