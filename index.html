@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="referrer" content="no-referrer">
 
     <meta name="theme-color" content="#ffffff">
     <meta name="mobile-web-app-capable" content="yes">
@@ -11,9 +12,11 @@
 
     <title>Mirzapur Mandal App</title>
 
-    <!-- Backup Apps Script preconnect (Apps Script delete hone par hata sakte hain) -->
-    <link rel="preconnect" href="https://script.google.com">
-    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <!-- Primary Cloudflare Pages preconnect (TLS handshake warms up immediately) -->
+    <link rel="preconnect" href="https://mzp-mndl-app.pages.dev" crossorigin>
+    <link rel="dns-prefetch" href="https://mzp-mndl-app.pages.dev">
+
+    <!-- Backup Apps Script DNS prefetch (low overhead, used only on failover) -->
     <link rel="dns-prefetch" href="https://script.google.com">
     <link rel="dns-prefetch" href="https://script.googleusercontent.com">
 
@@ -32,7 +35,7 @@
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: #ffffff; display: flex; flex-direction: column;
             justify-content: center; align-items: center; z-index: 99999;
-            transition: opacity 0.3s ease;
+            transition: opacity 0.2s ease;
         }
         .spinner {
             border: 4px solid #f3f3f3; border-top: 4px solid #0088cc;
@@ -42,7 +45,7 @@
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         #loading-text { color: #004d99; font-weight: bold; font-size: 16px; letter-spacing: 0.5px; }
 
-        iframe { width: 100%; height: 100vh; border: none; display: block; opacity: 0; transition: opacity 0.3s ease; }
+        iframe { width: 100%; height: 100vh; border: none; display: block; opacity: 0; transition: opacity 0.18s ease; }
         iframe.loaded { opacity: 1; }
     </style>
 </head>
@@ -55,21 +58,22 @@
 
     <iframe id="appFrame"
             allow="geolocation; microphone; camera"
+            referrerpolicy="no-referrer"
             loading="eager"></iframe>
 
     <script>
         (function initSmartRouter() {
             "use strict";
 
-            // 🔒 Live karte samay apna real Cloudflare Pages URL yahan replace karein (no trailing slash)
-            // Note: Keep this synced with cloudflare-ui/core/rpc-bridge.js
+            // 🔒 Real Cloudflare Pages URL (no trailing slash, synced with rpc-bridge.js)
             const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
             const CF_UI_URL = "./cloudflare-ui/app.html";
 
             // Existing GitHub Actions workflow isi placeholder ko Apps Script URL se replace karega
             const GAS_BACKUP_URL = "__SECRET_LINK_HERE__";
 
-            const MODE_CHECK_TIMEOUT_MS = 2000;
+            const MODE_CACHE_KEY = "mzp_last_server_mode";
+            const MODE_CHECK_TIMEOUT_MS = 2200;
             const LOADER_FAILSAFE_MS = 8000;
 
             const isCfConfigured = /^https:\/\//i.test(CF_API_BASE) && CF_API_BASE.indexOf("REPLACE-WITH-YOUR-PAGES-PROJECT") === -1;
@@ -80,18 +84,22 @@
             const frame = document.getElementById("appFrame");
 
             let targetAssigned = false;
+            let currentLoadedMode = "";
             let hideTimer = null;
             let failsafeTimer = null;
 
-            // Dynamic preconnect for real Cloudflare Pages origin
-            if (isCfConfigured) {
+            function readLastKnownMode() {
                 try {
-                    const pc = document.createElement("link");
-                    pc.rel = "preconnect";
-                    pc.href = CF_API_BASE;
-                    pc.crossOrigin = "anonymous";
-                    document.head.appendChild(pc);
-                } catch (_) {}
+                    const v = localStorage.getItem(MODE_CACHE_KEY);
+                    return (v === "cloudflare" || v === "apps_script") ? v : "";
+                } catch (_) {
+                    return "";
+                }
+            }
+
+            function saveLastKnownMode(mode) {
+                if (mode !== "cloudflare" && mode !== "apps_script") return;
+                try { localStorage.setItem(MODE_CACHE_KEY, mode); } catch (_) {}
             }
 
             // Service worker ko UI load hone ke baad register karein taaki App khulte hi hang na ho
@@ -113,20 +121,24 @@
 
             function hideLoader() {
                 if (failsafeTimer) { clearTimeout(failsafeTimer); failsafeTimer = null; }
+                frame.classList.add("loaded");
                 if (loader.style.display === "none") return;
                 loader.style.opacity = "0";
                 hideTimer = setTimeout(function () {
                     loader.style.display = "none";
-                    frame.classList.add("loaded");
-                }, 300);
+                }, 200);
             }
 
             function loadTarget(mode) {
                 const useGas = (mode === "apps_script" && hasGasBackup);
+                const resolvedMode = useGas ? "apps_script" : "cloudflare";
+                if (targetAssigned && currentLoadedMode === resolvedMode) return;
+
                 const nextSrc = useGas ? GAS_BACKUP_URL : CF_UI_URL;
+                currentLoadedMode = resolvedMode;
+                targetAssigned = true;
 
                 showLoader(useGas ? "Mirzapur Mandal App (Backup) लोड हो रहा है..." : "Mirzapur Mandal App लोड हो रहा है...");
-                targetAssigned = true;
 
                 if (failsafeTimer) clearTimeout(failsafeTimer);
                 failsafeTimer = setTimeout(hideLoader, LOADER_FAILSAFE_MS);
@@ -166,12 +178,14 @@
                 }
             }
 
-            async function resolveInitialMode() {
+            async function resolveActiveMode() {
                 if (!isCfConfigured) {
                     return hasGasBackup ? "apps_script" : "cloudflare";
                 }
                 try {
-                    return await fetchActiveServerMode();
+                    const liveMode = await fetchActiveServerMode();
+                    saveLastKnownMode(liveMode);
+                    return liveMode;
                 } catch (_) {
                     // Cloudflare unreachable/timeout: auto-failover to Apps Script if backup exists
                     return hasGasBackup ? "apps_script" : "cloudflare";
@@ -182,11 +196,14 @@
                 if (!origin) return false;
                 if (origin === window.location.origin) return true;
                 if (origin === "https://script.google.com") return true;
-                return /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/i.test(origin);
+                return /^https:\/\/([a-z0-9-]+-)?script\.googleusercontent\.com$/i.test(origin);
             }
 
             window.addEventListener("message", function (event) {
-                // Existing logout reload handler (now origin-verified)
+                // 🔒 Strict Source Lock: only accept messages from our own embedded app iframe
+                if (!frame.contentWindow || event.source !== frame.contentWindow) return;
+
+                // Existing logout reload handler (source + origin verified)
                 if (event.data === "logged_out" && isTrustedLoggedOutOrigin(event.origin)) {
                     location.reload();
                     return;
@@ -201,14 +218,29 @@
                 ) {
                     const requestedMode = String(event.data.mode || "").trim().toLowerCase();
                     if (requestedMode === "cloudflare") {
+                        saveLastKnownMode("cloudflare");
                         loadTarget("cloudflare");
                     } else if (requestedMode === "apps_script" && hasGasBackup) {
+                        saveLastKnownMode("apps_script");
                         loadTarget("apps_script");
                     }
                 }
             }, false);
 
-            resolveInitialMode().then(loadTarget);
+            // 🚀 Zero-Wait Optimistic Launch:
+            // Agar last mode Cloudflare (ya first visit) hai, to app.html turant load karo
+            // aur /api/server-mode ko parallel verify karo; mismatch/failover par auto-switch ho jayega.
+            const lastMode = readLastKnownMode();
+            if (isCfConfigured && lastMode !== "apps_script") {
+                loadTarget("cloudflare");
+                if (hasGasBackup) {
+                    resolveActiveMode().then(function (liveMode) {
+                        if (liveMode !== currentLoadedMode) loadTarget(liveMode);
+                    });
+                }
+            } else {
+                resolveActiveMode().then(loadTarget);
+            }
         })();
     </script>
 </body>
