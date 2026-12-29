@@ -67,7 +67,7 @@
       <h3 style="color:#0088cc; font-size:24px; margin-bottom:22px;">Login Mirzapur Mandal</h3>
       <input type="text" id="uMob" placeholder="Mobile Number or Email" autocomplete="off" onkeydown="if(event.key==='Enter') handleLogin()">
       <input type="password" id="uPin" placeholder="PIN" autocomplete="new-password" onkeydown="if(event.key==='Enter') handleLogin()">
-      <button type="button" onclick="handleLogin()" style="background:#0088cc; color:white; font-weight:bold; border:none; font-size:15px; letter-spacing:1px;">VERIFY ACCESS</button>
+      <button type="button" id="gwLoginBtn" onclick="handleLogin()" style="background:#0088cc; color:white; font-weight:bold; border:none; font-size:15px; letter-spacing:1px;">VERIFY ACCESS</button>
       <p onclick="openForgotPage()" style="color:#0088cc; font-size:13.5px; cursor:pointer; text-align:right; margin-top:8px; font-weight:bold;">Forgot PIN?</p>
     </div>
   </div>
@@ -100,9 +100,9 @@
 
       <div id="fpVerifySection" class="hidden" style="margin-top:8px; padding-top:12px; border-top:1.5px dashed #cbd5e1;">
         <div id="fpSentBanner" class="otp-sent-banner">OTP भेज दिया गया है! नीचे OTP और नया पिन भरें।</div>
-        <input type="number" id="fpOTP" inputmode="numeric" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') handleReset()">
+        <input type="tel" id="fpOTP" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') handleReset()">
         <input type="password" id="fpNewPin" placeholder="Set New PIN (Min 4 Characters)" autocomplete="new-password" onkeydown="if(event.key==='Enter') handleReset()">
-        <button type="button" onclick="handleReset()" style="background:linear-gradient(135deg, #0284c7, #2563eb); color:white; font-weight:bold; border:none; font-size:15px;">
+        <button type="button" id="fpResetBtn" onclick="handleReset()" style="background:linear-gradient(135deg, #0284c7, #2563eb); color:white; font-weight:bold; border:none; font-size:15px;">
           <i class="fa-solid fa-circle-check"></i> VERIFY & RESET PIN
         </button>
       </div>
@@ -139,8 +139,8 @@
 
       <div id="lchVerifyBox" class="hidden" style="margin-top:8px; padding-top:12px; border-top:1.5px dashed #cbd5e1;">
         <div id="lchSentBanner" class="otp-sent-banner"></div>
-        <input type="number" id="lchOtpInput" inputmode="numeric" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') verifyLoginChallenge()">
-        <button type="button" onclick="verifyLoginChallenge()" style="background:linear-gradient(135deg, #0284c7, #4f46e5); color:white; font-weight:bold; border:none; font-size:15px;">
+        <input type="tel" id="lchOtpInput" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter 6-Digit OTP" onkeydown="if(event.key==='Enter') verifyLoginChallenge()">
+        <button type="button" id="lchVerifyBtn" onclick="verifyLoginChallenge()" style="background:linear-gradient(135deg, #0284c7, #4f46e5); color:white; font-weight:bold; border:none; font-size:15px;">
           <i class="fa-solid fa-shield-check"></i> VERIFY & LOGIN
         </button>
       </div>
@@ -197,18 +197,29 @@
   <div id="adminDashboardWrapper" class="hidden"></div>
 
   <script>
-    // 🚀 BACKGROUND TRACKING
+    // 🚀 LAZY LOGIN-ONLY NETWORK TRACKING (Never hits third-party Geo-IP on authenticated loads)
     window.clientNetwork = { ip: "Unknown", loc: "Unknown", pin: "Unknown", isp: "Unknown" };
-    fetch('https://ipapi.co/json/')
-      .then(r => r.json())
-      .then(d => {
-        if (d.ip) {
-          window.clientNetwork.ip = d.ip;
-          window.clientNetwork.loc = (d.city ? d.city + ", " : "") + (d.region ? d.region : "");
-          window.clientNetwork.pin = d.postal || "Unknown";
-          window.clientNetwork.isp = d.org || "";
-        }
-      }).catch(e => console.log("Network fetch error"));
+    window._gwNetFetchStarted = false;
+    window._gwAuthBusy = false;
+
+    function ensureLoginNetworkInfo() {
+      if (window._gwNetFetchStarted) return;
+      window._gwNetFetchStarted = true;
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tId = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, 4000) : null;
+      fetch('https://ipapi.co/json/', { referrerPolicy: 'no-referrer', signal: ctrl ? ctrl.signal : undefined })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+          if (d && d.ip) {
+            window.clientNetwork.ip = String(d.ip).substring(0, 64);
+            window.clientNetwork.loc = ((d.city ? d.city + ", " : "") + (d.region ? d.region : "")).substring(0, 100) || "Unknown";
+            window.clientNetwork.pin = String(d.postal || "Unknown").substring(0, 20);
+            window.clientNetwork.isp = String(d.org || "").substring(0, 100);
+          }
+        })
+        .catch(function() {})
+        .finally(function() { if (tId) clearTimeout(tId); });
+    }
 
     function clientEscapeHtml(str) {
       if (str === null || str === undefined) return "";
@@ -216,20 +227,54 @@
     }
     window.gwEsc = clientEscapeHtml;
 
+    function gwSanitizeTelHref(raw) {
+      let s = String(raw || '').trim();
+      if (!s) return '';
+      let hasPlus = s.charAt(0) === '+';
+      let digits = s.replace(/\D+/g, '');
+      if (!digits) return '';
+      return hasPlus ? ('+' + digits) : digits;
+    }
+
+    function gwDecodeB64Json(b64, fallback) {
+      try {
+        let bin = window.atob(b64);
+        if (typeof TextDecoder !== 'undefined') {
+          let bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+        }
+        return JSON.parse(decodeURIComponent(escape(bin)));
+      } catch (e) { return fallback; }
+    }
+
     function safeBase64Encode(str) {
-      try { return btoa(String(str)); } catch (e) { return btoa(unescape(encodeURIComponent(String(str)))); }
+      try {
+        if (typeof TextEncoder !== 'undefined') {
+          let bytes = new TextEncoder().encode(String(str));
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return btoa(bin);
+        }
+        return btoa(unescape(encodeURIComponent(String(str))));
+      } catch (e) { return btoa(String(str)); }
+    }
+
+    function isRpcBridgeReady() {
+      return !!(window.google && window.google.script && window.google.script.run);
     }
 
     // =========================================================================
     // 🔌 CLIENT-SIDE MODULAR GATEWAY PLUGIN SDK
     // =========================================================================
-    window._gwPluginMenuActions = {};
+    const GW_FORBIDDEN_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+    window._gwPluginMenuActions = Object.create(null);
     window._gwPluginBackHandlers = [];
-    window._gwEventListeners = {};
+    window._gwEventListeners = Object.create(null);
 
     window.gwRegisterMenuAction = function(actKey, handlerFn) {
       let k = String(actKey || '').trim();
-      if (k && typeof handlerFn === 'function') window._gwPluginMenuActions[k] = handlerFn;
+      if (k && !GW_FORBIDDEN_KEYS[k] && typeof handlerFn === 'function') window._gwPluginMenuActions[k] = handlerFn;
     };
 
     window.gwRegisterBackHandler = function(handlerFn) {
@@ -248,7 +293,7 @@
 
     window.gwOn = function(evtName, fn) {
       let k = String(evtName || '').trim();
-      if (!k || typeof fn !== 'function') return;
+      if (!k || GW_FORBIDDEN_KEYS[k] || typeof fn !== 'function') return;
       if (!window._gwEventListeners[k]) window._gwEventListeners[k] = [];
       window._gwEventListeners[k].push(fn);
     };
@@ -260,6 +305,7 @@
     }
 
     window.callGatewayPlugin = function(pluginId, actionName, payload, onSuccess, onError) {
+      if (!isRpcBridgeReady()) { hideP(); return; }
       const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin() || '', dId = getDevID();
       google.script.run
         .withSuccessHandler(function(res) {
@@ -314,7 +360,7 @@
     }
 
     function secCheck(res) {
-      if (res === "Security Violation" || (typeof res === 'string' && res.includes("Security Violation")) || (res && res.msg && res.msg.includes("Security Violation"))) {
+      if (res === "Security Violation" || (typeof res === 'string' && res.includes("Security Violation")) || (res && res.msg && String(res.msg).includes("Security Violation"))) {
         logout(true); return false;
       }
       return true;
@@ -360,10 +406,11 @@
       } else { handleFail(); }
     };
 
+    // Returns 0-based index, or -1 if invalid (prevents silent Column A reads)
     window.gwColToIndex = function(colLetter) {
       let sum = 0;
       let clean = String(colLetter || '').replace(/\([^)]*\)/g, '').trim().replace(/[^A-Za-z]/g, '').toUpperCase();
-      if (!clean) return 0;
+      if (!clean) return -1;
       for (let i = 0; i < clean.length; i++) sum = sum * 26 + (clean.charCodeAt(i) - 64);
       return sum - 1;
     };
@@ -371,7 +418,13 @@
     window.gwToHindiLoc = function(rawStr, extraMap) {
       let s = String(rawStr || '').trim();
       if (!s) return '';
-      let liveMap = Object.assign({}, window.liveHindiLocCache || {}, window.adminLiveHindiLocCache || {}, extraMap || {});
+      let liveMap = Object.create(null);
+      [window.liveHindiLocCache, window.adminLiveHindiLocCache, extraMap].forEach(function(src) {
+        if (!src || typeof src !== 'object') return;
+        Object.keys(src).forEach(function(k) {
+          if (!GW_FORBIDDEN_KEYS[k]) liveMap[k] = src[k];
+        });
+      });
       return s.split(',').map(function(part) {
         let cleanPart = part.trim();
         if (!cleanPart) return '';
@@ -393,29 +446,43 @@
       if (!b64Data) return;
 
       let v = Array(100).fill("");
-      try {
-        let parsedData = JSON.parse(decodeURIComponent(escape(window.atob(b64Data))));
+      let parsedData = gwDecodeB64Json(b64Data, null);
+      if (Array.isArray(parsedData)) {
         for (let i = 0; i < parsedData.length; i++) if (parsedData[i] !== undefined) v[i] = parsedData[i];
-      } catch (e) {}
+      }
 
       let tehsilName = o.hideTehsil ? "" : (cardEl.getAttribute('data-tehsil') || "");
-      let hdrStyle = o.headerStyle ? (' style="' + o.headerStyle + '"') : '';
-      let linkColor = o.linkColor || '#1d4ed8';
-      let titleText = o.title || '📋 पूरा बायोडाटा';
+      let safeHdrStyle = o.headerStyle ? (' style="' + clientEscapeHtml(String(o.headerStyle).replace(/[<>"]/g, '')) + '"') : '';
+      let rawColor = String(o.linkColor || '#1d4ed8').trim();
+      let safeLinkColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#1d4ed8';
+      let titleText = clientEscapeHtml(o.title || '📋 पूरा बायोडाटा');
 
-      let bioHtml = '<div class="bio-header-bar"' + hdrStyle + '><span>' + titleText + '</span>' +
+      let bioHtml = '<div class="bio-header-bar"' + safeHdrStyle + '><span>' + titleText + '</span>' +
                     (tehsilName ? '<span>तहसील: ' + clientEscapeHtml(tehsilName) + '</span>' : '') +
                     '</div><table class="bio-table">';
 
       (Array.isArray(fieldsList) ? fieldsList : []).forEach(function(f) {
+        if (!f) return;
         let fType = String(f.type || "").trim().toLowerCase();
         if (fType.startsWith('system_')) return;
         let colIdx = window.gwColToIndex(f.col);
+        if (colIdx < 0) return;
+
         let rawVal = (v.length > colIdx && v[colIdx] !== undefined) ? String(v[colIdx]).trim() : "";
         let lblLow = String(f.label || "").toLowerCase();
-        let valDisplay = (rawVal !== "" && (lblLow.includes('मोबाइल') || lblLow.includes('mobile') || lblLow.includes('phone') || fType === 'tel'))
-          ? '<a href="tel:' + clientEscapeHtml(rawVal) + '" onclick="event.stopPropagation()" style="color:' + linkColor + '; font-weight:bold; text-decoration:none;">📞 ' + clientEscapeHtml(rawVal) + '</a>'
-          : clientEscapeHtml(rawVal || '-');
+        let isTelField = (fType === 'tel' || fType === 'alt_tel' || fType === 'alt_mobile' || lblLow.includes('मोबाइल') || lblLow.includes('mobile') || lblLow.includes('phone'));
+        let valDisplay = clientEscapeHtml(rawVal || '-');
+
+        if (rawVal !== "" && isTelField) {
+          let parts = rawVal.split(/[,\/;\n|]+/).map(function(p) { return p.trim(); }).filter(Boolean);
+          let links = parts.map(function(p) {
+            let hrefNum = gwSanitizeTelHref(p);
+            return hrefNum
+              ? ('<a href="tel:' + clientEscapeHtml(hrefNum) + '" onclick="event.stopPropagation()" style="color:' + safeLinkColor + '; font-weight:bold; text-decoration:none;">📞 ' + clientEscapeHtml(p) + '</a>')
+              : clientEscapeHtml(p);
+          });
+          if (links.length > 0) valDisplay = links.join(' / ');
+        }
         bioHtml += '<tr><td class="bio-lbl">' + clientEscapeHtml(f.label) + '</td><td class="bio-val">' + valDisplay + '</td></tr>';
       });
 
@@ -551,7 +618,14 @@
                   Swal.fire('सफल', 'सर्वर मोड सफलतापूर्वक बदल गया है! ऐप अब नए सर्वर पर लोड होगा।', 'success').then(function() {
                     try {
                       if (window.parent && window.parent !== window) {
-                        window.parent.postMessage({ type: 'mzp_server_mode_changed', mode: swRes.mode }, window.location.origin);
+                        const msg = { type: 'mzp_server_mode_changed', mode: swRes.mode };
+                        const allowedParents = [window.location.origin, 'https://lavkush-dashboards.github.io'];
+                        allowedParents.forEach(function(orig, i) {
+                          if (orig && allowedParents.indexOf(orig) === i) {
+                            try { window.parent.postMessage(msg, orig); } catch (e) {}
+                          }
+                        });
+                        setTimeout(function() { try { location.reload(); } catch (e) {} }, 900);
                       } else {
                         location.reload();
                       }
@@ -582,14 +656,14 @@
       if (!a) return;
 
       // 🔌 1. Custom Plugin Actions First
-      if (typeof window._gwPluginMenuActions[a] === 'function') {
+      if (!GW_FORBIDDEN_KEYS[a] && typeof window._gwPluginMenuActions[a] === 'function') {
         try { window._gwPluginMenuActions[a](a, panelKey); } catch (e) {}
         return;
       }
       let colonIdx = a.indexOf(':');
       if (colonIdx > 0) {
         let prefKey = a.substring(0, colonIdx + 1);
-        if (typeof window._gwPluginMenuActions[prefKey] === 'function') {
+        if (!GW_FORBIDDEN_KEYS[prefKey] && typeof window._gwPluginMenuActions[prefKey] === 'function') {
           try { window._gwPluginMenuActions[prefKey](a.substring(colonIdx + 1), panelKey, a); } catch (e) {}
           return;
         }
@@ -620,12 +694,12 @@
           let safeD = gwResolveAllowedDist(typeof curDist !== 'undefined' ? curDist : -1);
           if (safeD < 0) return window.gwShowToast('आपको किसी ज़िले का एक्सेस नहीं है!');
           if (window.isViewingNonLocal && typeof openNonLocalDataView === 'function') openNonLocalDataView();
-          else if (typeof currentBlock !== 'undefined' && currentBlock && typeof openBlockDirectly === 'function') openBlockDirectly(safeD, currentBlock);
-          else if (typeof curTeh !== 'undefined' && curTeh && typeof refreshTehsilData === 'function') refreshTehsilData();
+          else if (typeof currentBlock !== 'undefined' && currentBlock && typeof openBlockDirectly === 'function') openBlockDirectly(safeD, currentBlock, true);
+          else if (typeof curTeh !== 'undefined' && curTeh && typeof refreshTehsilData === 'function') refreshTehsilData(true);
           else if (typeof switchDistrict === 'function') switchDistrict(safeD);
           return;
         }
-        if (panelKey === 'social' && typeof fetchDashboardData === 'function') { fetchDashboardData(); return; }
+        if (panelKey === 'social' && typeof fetchDashboardData === 'function') { fetchDashboardData(null, true); return; }
         fastInit();
         return;
       }
@@ -680,7 +754,8 @@
       }
 
       if (a.indexOf('att_tab:') === 0) {
-        let sub = a.split(':')[1];
+        let sub = String(a.split(':')[1] || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        if (!sub) return;
         if (typeof switchSatTab === 'function') { switchSatTab(sub); return; }
         let btn = document.querySelector('#attendanceDashboard .sat-tab-btn[onclick*="' + sub + '"]');
         if (btn) btn.click();
@@ -1013,9 +1088,22 @@
       } catch (e) { return "FP000000000000"; }
     }
 
+    function generateSecureDevToken() {
+      try {
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+          let arr = new Uint8Array(8);
+          window.crypto.getRandomValues(arr);
+          let hex = '';
+          for (let i = 0; i < arr.length; i++) hex += ('0' + arr[i].toString(16)).slice(-2);
+          return 'DEV-' + hex.toUpperCase();
+        }
+      } catch (e) {}
+      return 'DEV-' + Math.random().toString(36).slice(2, 11).toUpperCase();
+    }
+
     function getDevID() {
       let id = localStorage.getItem('device_id');
-      if (!id) { id = 'DEV-' + Math.random().toString(36).substr(2, 9).toUpperCase(); localStorage.setItem('device_id', id); }
+      if (!id) { id = generateSecureDevToken(); localStorage.setItem('device_id', id); }
       return String(id).split('_FP')[0] + '_' + getLiveHardwareFingerprint();
     }
     function getStoredPin() { return localStorage.getItem('uP'); }
@@ -1110,7 +1198,7 @@
 
       let logoutNode = (mount.mode === 'sidebar') ? findMenuAnchorNode(container, 'logout') : null;
       let topAnchorNode = (mount.mode === 'sidebar') ? findMenuAnchorNode(container, 'main dashboard') : null;
-      let chainedAfterMap = {};
+      let chainedAfterMap = Object.create(null);
 
       items.forEach(ext => {
         let node = createExtensionMenuNode(panelKey, ext, mount.mode, mount.itemClass), placed = false;
@@ -1137,6 +1225,7 @@
     }
 
     function loadAndAttachPanelExtensions(panelKey, expectedGen) {
+      if (!isRpcBridgeReady()) return;
       const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
       if (!mob || !pin) return;
       if (window._panelExtMetaCache[panelKey]) attachExtensionsToPanelDOM(panelKey, window._panelExtMetaCache[panelKey]);
@@ -1163,6 +1252,7 @@
       closeActivePanelSidebar(panelKey);
       const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID(), uName = localStorage.getItem('uN') || '';
       let extMeta = (window._panelExtMetaCache[panelKey] || []).find(e => e.id === extId) || null;
+      let expectedGen = window._panelRenderGen;
       window._subExtReturnState = { panelKey: panelKey, wrapperId: getPanelWrapperId(panelKey) };
 
       let hdr = document.getElementById('subExtHeader');
@@ -1172,7 +1262,7 @@
 
       google.script.run
         .withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (expectedGen !== window._panelRenderGen || !secCheck(ui)) return;
           hideAllPanels();
           const wrapper = document.getElementById('subExtContentWrapper');
           wrapper.innerHTML = ui;
@@ -1181,11 +1271,16 @@
           injectPanelScripts(wrapper, 'subext');
           window.scrollTo(0, 0); hideP();
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', (err && err.message) ? err.message : 'एक्सटेंशन लोड नहीं हो सका।', 'error'); })
+        .withFailureHandler(err => {
+          if (expectedGen !== window._panelRenderGen) return;
+          hideP();
+          Swal.fire('त्रुटि', (err && err.message) ? err.message : 'एक्सटेंशन लोड नहीं हो सका।', 'error');
+        })
         .dispatchPanelExt('ui', panelKey, extId, '', null, uName, mob, pin, dId, localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
     };
 
     window.closePanelExtension = function() {
+      if (window._otpMgrTick) { clearInterval(window._otpMgrTick); window._otpMgrTick = null; }
       document.querySelectorAll('script[data-panel-script="subext"]').forEach(el => el.remove());
       let wrap = document.getElementById('subExtContentWrapper'); if (wrap) wrap.innerHTML = '';
       document.getElementById('subExtDashboard').classList.add('hidden');
@@ -1198,6 +1293,7 @@
     };
 
     window.callPanelExtAction = function(panelKey, extId, actionName, payload, onSuccess, onError) {
+      if (!isRpcBridgeReady()) { hideP(); return; }
       const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
       google.script.run
         .withSuccessHandler(res => { if (!secCheck(res)) return; if (typeof onSuccess === 'function') onSuccess(res); })
@@ -1293,8 +1389,10 @@
     function backToLoginPage() {
       stopOtpCountdown('fp'); stopOtpCountdown('lch');
       window._lchState = null;
+      window._gwAuthBusy = false;
       hideAllPanels();
       document.getElementById('loginPage').classList.remove('hidden');
+      ensureLoginNetworkInfo();
       window.scrollTo(0, 0);
     }
 
@@ -1321,12 +1419,15 @@
     }
 
     function sendForgotOtp() {
+      if (window._gwAuthBusy) return;
       const m = String(document.getElementById('fpMob').value || '').trim();
       if (!m) return Swal.fire('त्रुटि', 'कृपया अपना मोबाइल नंबर या ईमेल डालें!', 'warning');
       let ch = window._fpChannel || 'whatsapp';
+      window._gwAuthBusy = true;
       showP(ch === 'whatsapp' ? 'WhatsApp पर OTP भेजा जा रहा है...' : 'Email पर OTP भेजा जा रहा है...');
       google.script.run
         .withSuccessHandler(res => {
+          window._gwAuthBusy = false;
           hideP();
           if (res && res.waitSec > 0) startOtpCountdown('fp', res.waitSec, !!(res && res.success));
           if (res && res.success) {
@@ -1341,20 +1442,27 @@
             Swal.fire('सूचना', (res && res.msg) ? res.msg : 'OTP भेजने में समस्या आई।', 'warning');
           }
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजते समय सर्वर एरर आया।', 'error'); })
+        .withFailureHandler(err => {
+          window._gwAuthBusy = false;
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजते समय सर्वर एरर आया।', 'error');
+        })
         .sendOTPEmail(m, ch);
     }
 
     function handleReset() {
+      if (window._gwAuthBusy) return;
       const m = String(document.getElementById('fpMob').value || '').trim();
-      const otp = String(document.getElementById('fpOTP').value || '').trim();
+      const otp = String(document.getElementById('fpOTP').value || '').replace(/\D+/g, '').trim();
       const rawPin = String(document.getElementById('fpNewPin').value || '').trim();
       if (!m) return Swal.fire('त्रुटि', 'पहले अपना मोबाइल नंबर या ईमेल डालें!', 'warning');
       if (!/^\d{4,8}$/.test(otp)) return Swal.fire('त्रुटि', 'कृपया मान्य 6-अंकीय OTP भरें!', 'warning');
       if (rawPin.length < 4) return Swal.fire('त्रुटि', 'सुरक्षा के लिए नया PIN कम से कम 4 अक्षरों का होना चाहिए!', 'warning');
+      window._gwAuthBusy = true;
       showP("पिन रीसेट हो रहा है...");
       google.script.run
         .withSuccessHandler(res => {
+          window._gwAuthBusy = false;
           hideP();
           if (res && !res.success && res.waitSec > 0) {
             startOtpCountdown('fp', res.waitSec, false);
@@ -1373,7 +1481,11 @@
               }
             });
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'पिन रीसेट के समय सर्वर एरर आया।', 'error'); })
+        .withFailureHandler(err => {
+          window._gwAuthBusy = false;
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'पिन रीसेट के समय सर्वर एरर आया।', 'error');
+        })
         .verifyAndReset(m, otp, safeBase64Encode(rawPin));
     }
 
@@ -1413,11 +1525,14 @@
     }
 
     function sendLoginOtpNow() {
+      if (window._gwAuthBusy) return;
       if (!window._lchState || !window._lchState.token) return backToLoginPage();
       let ch = window._lchState.selectedChannel || 'whatsapp';
+      window._gwAuthBusy = true;
       showP(ch === 'whatsapp' ? 'WhatsApp पर OTP भेजा जा रहा है...' : 'Email पर OTP भेजा जा रहा है...');
       google.script.run
         .withSuccessHandler(res => {
+          window._gwAuthBusy = false;
           hideP();
           if (res && res.expired) {
             Swal.fire('सत्र समाप्त', res.msg || 'कृपया दोबारा लॉगिन करें।', 'warning').then(() => backToLoginPage());
@@ -1436,19 +1551,26 @@
             Swal.fire('सूचना', (res && res.msg) ? res.msg : 'OTP भेजने में समस्या आई।', 'warning');
           }
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजने में समस्या आई।', 'error'); })
+        .withFailureHandler(err => {
+          window._gwAuthBusy = false;
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP भेजने में समस्या आई।', 'error');
+        })
         .sendLoginChallengeOtp(window._lchState.token, ch);
     }
 
     function verifyLoginChallenge() {
+      if (window._gwAuthBusy) return;
       if (!window._lchState || !window._lchState.token) return backToLoginPage();
-      let otp = String(document.getElementById('lchOtpInput').value || '').trim();
+      let otp = String(document.getElementById('lchOtpInput').value || '').replace(/\D+/g, '').trim();
       if (!/^\d{4,8}$/.test(otp)) return Swal.fire('त्रुटि', 'कृपया मान्य 6-अंकीय OTP भरें!', 'warning');
       let pendingMob = window._lchState.mob;
 
+      window._gwAuthBusy = true;
       showP('OTP सत्यापित हो रहा है...');
       google.script.run
         .withSuccessHandler(res => {
+          window._gwAuthBusy = false;
           if (res && res.success) {
             completeLoginSuccess(pendingMob, res);
           } else {
@@ -1460,7 +1582,11 @@
             }
           }
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP सत्यापन में एरर आया।', 'error'); })
+        .withFailureHandler(err => {
+          window._gwAuthBusy = false;
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'OTP सत्यापन में एरर आया।', 'error');
+        })
         .verifyLoginChallengeOtp(window._lchState.token, otp, getDevID());
     }
 
@@ -1491,8 +1617,19 @@
     }
 
     function checkAuth() {
+      if (!isRpcBridgeReady()) {
+        hideP();
+        Swal.fire({ title: 'कनेक्शन त्रुटि', text: 'ऐप ब्रिज लोड नहीं हो सका। कृपया इंटरनेट जांचकर पेज रिफ्रेश करें।', icon: 'error', confirmButtonText: '🔄 रिफ्रेश करें' })
+          .then(function() { location.reload(); });
+        return;
+      }
       const mob = (localStorage.getItem('uM') || '').trim(), storedPin = getStoredPin();
-      if (!mob || !storedPin) { hideP(); document.getElementById('loginPage').classList.remove('hidden'); return; }
+      if (!mob || !storedPin) {
+        hideP();
+        document.getElementById('loginPage').classList.remove('hidden');
+        ensureLoginNetworkInfo();
+        return;
+      }
       showP("प्रमाणीकरण हो रहा है...");
 
       let authCompleted = false;
@@ -1518,14 +1655,17 @@
     }
 
     function handleLogin() {
+      if (window._gwAuthBusy) return;
       const m = String(document.getElementById('uMob').value || '').trim();
       const rawP = String(document.getElementById('uPin').value || '');
       if (!m || !rawP) return Swal.fire('नोटिस', 'विवरण भरें!', 'info');
 
+      window._gwAuthBusy = true;
       let trackData = { ip: window.clientNetwork.ip, loc: window.clientNetwork.loc, pin: window.clientNetwork.pin, isp: window.clientNetwork.isp, browser: navigator.userAgent, os: navigator.platform, screen: window.screen.width + "x" + window.screen.height };
       showP("लॉगिन हो रहा है...");
       google.script.run
         .withSuccessHandler(res => {
+          window._gwAuthBusy = false;
           if (res && res.success) {
             completeLoginSuccess(m, res);
           } else if (res && res.otpRequired) {
@@ -1536,7 +1676,11 @@
             Swal.fire('लॉगिन असफल', (res && res.msg) ? res.msg : 'लॉगिन विफल रहा!', 'error');
           }
         })
-        .withFailureHandler(err => { hideP(); Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'लॉगिन के समय सर्वर एरर आया।', 'error'); })
+        .withFailureHandler(err => {
+          window._gwAuthBusy = false;
+          hideP();
+          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'लॉगिन के समय सर्वर एरर आया।', 'error');
+        })
         .processLoginWithTracking(m, safeBase64Encode(rawP), getDevID(), 'auto', trackData);
     }
 
@@ -1545,6 +1689,7 @@
         window._panelRenderGen++;
         window._subExtReturnState = null;
         window._activePanelBackHandler = null;
+        if (window._otpMgrTick) { clearInterval(window._otpMgrTick); window._otpMgrTick = null; }
         document.querySelectorAll('script[data-panel-script="subext"]').forEach(el => el.remove());
         let subWrap = document.getElementById('subExtContentWrapper'); if (subWrap) subWrap.innerHTML = '';
 
@@ -1626,10 +1771,10 @@
       if (reqMode && panels.length > 0 && !panels.includes(reqMode)) { showDynamicMenuOrInit(); return; }
 
       if (reqMode === 'attendance') {
-        document.getElementById('attDashHeader').innerText = "अटेंडेंस: " + uName;
+        document.getElementById('attDashHeader').innerText = "अटेंडेंस: " + (uName || "");
         showP("पोर्टल लोड हो रहा है...");
         google.script.run.withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (curGen !== window._panelRenderGen || !secCheck(ui)) return;
           const attCont = document.querySelector('#attendanceDashboard .container');
           attCont.innerHTML = ui;
           document.getElementById('attendanceDashboard').classList.remove('hidden');
@@ -1637,14 +1782,17 @@
           loadAndAttachPanelExtensions('attendance', curGen);
           hideP();
           gwEmitEvent('panelLoaded', { panel: 'attendance' });
-        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getSatsangUI(currentMob, getStoredPin(), getDevID());
+        }).withFailureHandler(err => {
+          if (curGen !== window._panelRenderGen) return;
+          hideP(); Swal.fire('त्रुटि', (err && err.message) || 'लोड त्रुटि', 'error'); showDynamicMenuOrInit();
+        }).getSatsangUI(currentMob, getStoredPin(), getDevID());
         startHeartbeat(); return;
       }
 
       if (reqMode === 'social') {
         showP("पोर्टल लोड हो रहा है...");
         google.script.run.withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (curGen !== window._panelRenderGen || !secCheck(ui)) return;
           const wrapper = document.querySelector('#socialContentWrapper');
           wrapper.innerHTML = ui;
           document.getElementById('socialDashboard').classList.remove('hidden');
@@ -1652,7 +1800,10 @@
           loadAndAttachPanelExtensions('social', curGen);
           hideP();
           gwEmitEvent('panelLoaded', { panel: 'social' });
-        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getSocialMediaUI(currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'));
+        }).withFailureHandler(err => {
+          if (curGen !== window._panelRenderGen) return;
+          hideP(); Swal.fire('त्रुटि', (err && err.message) || 'लोड त्रुटि', 'error'); showDynamicMenuOrInit();
+        }).getSocialMediaUI(currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'));
         startHeartbeat(); return;
       }
 
@@ -1662,7 +1813,7 @@
         document.getElementById('pluginDashHeader').innerText = pluginRoleName + (uName ? " : " + uName : "");
         showP(pluginRoleName + " लोड हो रहा है...");
         google.script.run.withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (curGen !== window._panelRenderGen || !secCheck(ui)) return;
           const wrapper = document.getElementById('customPluginContentWrapper');
           wrapper.innerHTML = ui;
           if (pHdr) pHdr.classList.toggle('hidden', !!wrapper.querySelector('[data-hide-gateway-header="true"]'));
@@ -1671,47 +1822,67 @@
           loadAndAttachPanelExtensions(reqMode, curGen);
           hideP();
           gwEmitEvent('panelLoaded', { panel: reqMode });
-        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message || 'मॉड्यूल लोड करने में समस्या आई!', 'error'); showDynamicMenuOrInit(); }).loadDynamicPluginUI(pluginRoleName, uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
+        }).withFailureHandler(err => {
+          if (curGen !== window._panelRenderGen) return;
+          hideP(); Swal.fire('त्रुटि', (err && err.message) || 'मॉड्यूल लोड करने में समस्या आई!', 'error'); showDynamicMenuOrInit();
+        }).loadDynamicPluginUI(pluginRoleName, uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
         startHeartbeat(); return;
       }
 
       if (reqMode === 'admin' && isAnyAdminRole) {
         showP("एडमिन सिस्टम लोड हो रहा है...");
         google.script.run.withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (curGen !== window._panelRenderGen || !secCheck(ui)) return;
           const wrapper = document.getElementById('adminDashboardWrapper');
           wrapper.innerHTML = ui; wrapper.classList.remove('hidden');
           injectPanelScripts(wrapper, 'admin');
           loadAndAttachPanelExtensions('admin', curGen);
-          setTimeout(() => { if (typeof switchAdminView === 'function') switchAdminView('roles'); else hideP(); }, 100);
+          setTimeout(() => {
+            if (curGen !== window._panelRenderGen) return;
+            if (typeof switchAdminView === 'function') switchAdminView('roles'); else hideP();
+          }, 100);
           gwEmitEvent('panelLoaded', { panel: 'admin' });
-        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getAdminPanelUI(uName, currentMob, getStoredPin(), getDevID());
+        }).withFailureHandler(err => {
+          if (curGen !== window._panelRenderGen) return;
+          hideP(); Swal.fire('त्रुटि', (err && err.message) || 'लोड त्रुटि', 'error'); showDynamicMenuOrInit();
+        }).getAdminPanelUI(uName, currentMob, getStoredPin(), getDevID());
       } else {
         if (!isAnyAdminRole && panels.length > 0 && !panels.includes('user')) { showDynamicMenuOrInit(); return; }
         showP("यूज़र सिस्टम लोड हो रहा है...");
         google.script.run.withSuccessHandler(ui => {
-          if (!secCheck(ui)) return;
+          if (curGen !== window._panelRenderGen || !secCheck(ui)) return;
           const wrapper = document.getElementById('userDashboardWrapper');
           wrapper.innerHTML = ui; wrapper.classList.remove('hidden');
           injectPanelScripts(wrapper, 'user');
           loadAndAttachPanelExtensions('user', curGen);
           let allowed = []; try { allowed = JSON.parse(localStorage.getItem('uDists') || '[]'); } catch (e) { allowed = []; }
-          if (Array.isArray(allowed) && allowed.length > 0) setTimeout(() => { if (typeof switchDistrict === 'function') switchDistrict(allowed[0]); else hideP(); }, 100);
-          else hideP();
+          if (Array.isArray(allowed) && allowed.length > 0) {
+            setTimeout(() => {
+              if (curGen !== window._panelRenderGen) return;
+              if (typeof switchDistrict === 'function') switchDistrict(allowed[0]); else hideP();
+            }, 100);
+          } else hideP();
           gwEmitEvent('panelLoaded', { panel: 'user' });
-        }).withFailureHandler(err => { hideP(); Swal.fire('त्रुटि', err.message, 'error'); showDynamicMenuOrInit(); }).getUsersPanelUI(uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
+        }).withFailureHandler(err => {
+          if (curGen !== window._panelRenderGen) return;
+          hideP(); Swal.fire('त्रुटि', (err && err.message) || 'लोड त्रुटि', 'error'); showDynamicMenuOrInit();
+        }).getUsersPanelUI(uName, currentMob, getStoredPin(), getDevID(), localStorage.getItem('uDists'), localStorage.getItem('uTehsils'));
       }
       startHeartbeat();
     }
 
     function startHeartbeat() {
       function sendPing() {
+        if (!isRpcBridgeReady()) return;
         const now = Date.now();
         if (window._lastHbPingTs && (now - window._lastHbPingTs) < 55000) return;
         const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
         if (document.visibilityState === 'visible' && mob && pin) {
           window._lastHbPingTs = now;
-          google.script.run.withSuccessHandler(res => { if (!secCheck(res)) return; }).updateHeartbeat(mob, pin, dId);
+          google.script.run
+            .withSuccessHandler(res => { if (!secCheck(res)) return; })
+            .withFailureHandler(() => {})
+            .updateHeartbeat(mob, pin, dId);
         }
       }
       if (!window._hbFirstScheduled) {
@@ -1731,7 +1902,7 @@
       const oldPin = getStoredPin();
       const oldDevId = getDevID();
 
-      if (!skipServerRevoke && oldMob && oldPin) {
+      if (!skipServerRevoke && oldMob && oldPin && isRpcBridgeReady()) {
         try {
           google.script.run
             .withSuccessHandler(function() {})
@@ -1741,16 +1912,40 @@
       }
 
       if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
+      if (window._otpMgrTick) { clearInterval(window._otpMgrTick); window._otpMgrTick = null; }
+      if (window.hbTimer) { clearInterval(window.hbTimer); window.hbTimer = null; }
       stopOtpCountdown('fp'); stopOtpCountdown('lch');
       window._lchState = null;
+      window._gwAuthBusy = false;
+
       if (window.mzpCfApi && typeof window.mzpCfApi.clearCache === 'function') {
         window.mzpCfApi.clearCache('ALL');
       }
+
+      // 🛡️ Wipe all cross-user in-memory panel caches & state
       window._lastHbPingTs = 0;
       window._hbFirstScheduled = false;
-      window._panelRenderGen++; window._panelExtMetaCache = {}; window._subExtReturnState = null; window._activePanelBackHandler = null; window._gwBackExitTs = 0;
+      window._panelRenderGen++;
+      window._panelExtMetaCache = {};
+      window._subExtReturnState = null;
+      window._activePanelBackHandler = null;
+      window._gwBackExitTs = 0;
+      window.sysDropdowns = null;
+      window.userAllowedDists = [];
+      window.adminFilterConfig = null;
+      window.lastFilterCopyMeta = null;
+      window.adminLastFilterCopyMeta = null;
+      window.liveHindiLocCache = Object.create(null);
+      window.adminLiveHindiLocCache = Object.create(null);
+      window.satDistMasterMap = Object.create(null);
+      window.currentReportData = null;
+      window._satTodayStatsCache = null;
+      window._smSyncLastRes = null;
+      window.isViewingNonLocal = false;
 
-      let savedDevId = localStorage.getItem('device_id'); localStorage.clear(); if (savedDevId) localStorage.setItem('device_id', savedDevId);
+      let savedDevId = localStorage.getItem('device_id');
+      localStorage.clear();
+      if (savedDevId) localStorage.setItem('device_id', savedDevId);
       hideAllPanels();
 
       document.getElementById('adminDashboardWrapper').innerHTML = "";
@@ -1761,11 +1956,12 @@
       let subWrap = document.getElementById('subExtContentWrapper'); if (subWrap) subWrap.innerHTML = "";
 
       document.querySelectorAll('script[data-panel-script]').forEach(el => el.remove());
-      document.getElementById('loginPage').classList.remove('hidden'); hideP();
+      document.getElementById('loginPage').classList.remove('hidden');
+      ensureLoginNetworkInfo();
+      hideP();
       document.getElementById('uMob').value = ""; document.getElementById('uPin').value = "";
       document.getElementById('fpMob').value = ""; document.getElementById('fpOTP').value = ""; document.getElementById('fpNewPin').value = "";
       document.getElementById('lchOtpInput').value = "";
-      if (window.hbTimer) clearInterval(window.hbTimer);
       gwEmitEvent('logout', {});
     }
   </script>
