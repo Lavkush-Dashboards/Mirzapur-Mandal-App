@@ -4,13 +4,14 @@
   <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="referrer" content="no-referrer">
   <title>Mirzapur Mandal App</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge -->
-  <script src="./core/rpc-bridge.js"></script>
+  <script src="./core/rpc-bridge.js?v=2"></script>
   <style id="coreStyles">
     .hidden { display: none !important; }
     * { box-sizing: border-box; }
@@ -1705,14 +1706,20 @@
 
     function startHeartbeat() {
       function sendPing() {
+        const now = Date.now();
+        if (window._lastHbPingTs && (now - window._lastHbPingTs) < 55000) return;
         const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin(), dId = getDevID();
         if (document.visibilityState === 'visible' && mob && pin) {
+          window._lastHbPingTs = now;
           google.script.run.withSuccessHandler(res => { if (!secCheck(res)) return; }).updateHeartbeat(mob, pin, dId);
         }
       }
-      sendPing();
+      if (!window._hbFirstScheduled) {
+        window._hbFirstScheduled = true;
+        setTimeout(sendPing, 15000);
+      }
       if (window.hbTimer) clearInterval(window.hbTimer);
-      window.hbTimer = setInterval(sendPing, 60000);
+      window.hbTimer = setInterval(sendPing, 90000);
       if (!window.hbListenerAdded) {
         document.addEventListener("visibilitychange", function() { if (document.visibilityState === 'visible') sendPing(); });
         window.hbListenerAdded = true;
@@ -1736,6 +1743,11 @@
       if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
       stopOtpCountdown('fp'); stopOtpCountdown('lch');
       window._lchState = null;
+      if (window.mzpCfApi && typeof window.mzpCfApi.clearCache === 'function') {
+        window.mzpCfApi.clearCache('ALL');
+      }
+      window._lastHbPingTs = 0;
+      window._hbFirstScheduled = false;
       window._panelRenderGen++; window._panelExtMetaCache = {}; window._subExtReturnState = null; window._activePanelBackHandler = null; window._gwBackExitTs = 0;
 
       let savedDevId = localStorage.getItem('device_id'); localStorage.clear(); if (savedDevId) localStorage.setItem('device_id', savedDevId);
