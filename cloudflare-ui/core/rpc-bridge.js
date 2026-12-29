@@ -1,7 +1,8 @@
 // =======================================================================
-// 🌉 CLOUDFLARE PAGES RPC BRIDGE (Turbo Cached google.script.run Emulator)
+// 🌉 CLOUDFLARE PAGES RPC BRIDGE (Hardened Turbo Cached google.script.run)
 // Repo: Mirzapur-Mandal-App (Public) -> cloudflare-ui/core/rpc-bridge.js
-// Connects GitHub Pages UI securely to Private Cloudflare Pages (*.pages.dev)
+// Hardened: Epoch Race Guard + Error/Status Cache Rejection + Smart forceFresh/_ts
+//           + Token/Role User Signature + Vision OCR 90s Timeout + Prototype-Safe Proxy
 // Zero Query-Param Override (Prevents Credential Redirect / Phishing)
 // =======================================================================
 
@@ -24,6 +25,7 @@
   const _rpcCache = new Map();           // cacheKey -> { scope, expMs, value }
   const _inFlightRpcs = new Map();       // cacheKey -> Promise
   let _lastActiveUser = "";
+  let _cacheEpoch = 0;
 
   // Warm up DNS + TLS handshake before user even clicks Login
   (function preconnectBackend() {
@@ -39,10 +41,15 @@
     } catch (_) {}
   })();
 
+  function frozenNullMap(obj) {
+    return Object.freeze(Object.assign(Object.create(null), obj));
+  }
+
   // Heavy operations that scan multiple sheets, run OCR, or generate PDFs
   const HEAVY_ACTION_HINTS = [
     "sync",
     "ocr",
+    "vision",
     "pdf",
     "export",
     "report",
@@ -52,35 +59,45 @@
     "getsocialmediareportdata"
   ];
 
-  const UI_LOADER_FNS = {
+  const UI_LOADER_FNS = frozenNullMap({
     getAdminPanelUI: UI_CACHE_TTL_MS,
     getUsersPanelUI: UI_CACHE_TTL_MS,
     getSatsangUI: UI_CACHE_TTL_MS,
     getSocialMediaUI: UI_CACHE_TTL_MS,
     getPanelMenuHtml: UI_CACHE_TTL_MS,
     loadDynamicPluginUI: UI_CACHE_TTL_MS
-  };
+  });
 
-  const FULL_RESET_FNS = {
+  const FULL_RESET_FNS = frozenNullMap({
     processLoginWithTracking: true,
     verifyLoginChallengeOtp: true,
     verifyAndReset: true,
     logoutSession: true,
     setServerModeStatus: true,
     refreshSystemConfigCache: true
-  };
+  });
 
-  const PANEL_DISPATCHERS = {
+  const PANEL_DISPATCHERS = frozenNullMap({
     dispatchAdminRpc: true,
     dispatchSangatRpc: true,
     dispatchNonLocalRpc: true,
     dispatchSocialMediaRpc: true,
     dispatchSatsangRpc: true
-  };
+  });
+
+  const PROXY_RESERVED_PROPS = frozenNullMap({
+    then: true,
+    toJSON: true,
+    toString: true,
+    valueOf: true,
+    constructor: true,
+    __proto__: true,
+    prototype: true
+  });
 
   const READ_ONLY_ACTION_RE = /^(get|fetch|list|load|search|filter|read|stats|report|view|check|find|count|summary|dashboard)/i;
-  const MUTATING_ACTION_RE = /(save|add|create|insert|update|edit|delete|del|remove|rem|reset|clear|block|unblock|sync|send|verify|migrate|set|toggle|submit|mark|approve|reject|transfer|move|write|log|logout|login|ping|heartbeat)/i;
-  const NO_CACHE_SIDE_EFFECT_RE = /(upload|export|pdf|ocr|download|print)/i;
+  const MUTATING_ACTION_RE = /(save|add|create|insert|update|edit|delete|del|remove|rem|reset|clear|block|unblock|sync|send|verify|migrate|set|toggle|submit|mark|approve|reject|transfer|move|write|log|logout|login|ping|heartbeat|kill)/i;
+  const NO_CACHE_SIDE_EFFECT_RE = /(upload|export|pdf|ocr|vision|download|print)/i;
 
   function fastHash(str) {
     let h1 = 0x811c9dc5;
@@ -105,17 +122,25 @@
     }
   }
 
+  // Tracks mobile + session token + active role so re-login/role-switch always clears stale cache
   function getActiveUserSignature() {
     try {
-      return String((global.localStorage && global.localStorage.getItem("uM")) || "").trim();
+      if (!global.localStorage) return "";
+      const m = String(global.localStorage.getItem("uM") || "").trim();
+      const p = String(global.localStorage.getItem("uP") || "").trim();
+      const r = String(global.localStorage.getItem("activeRole") || "").trim();
+      if (!m && !p) return "";
+      return fastHash(`${m}|${p}|${r}`);
     } catch (_) {
       return "";
     }
   }
 
   function clearClientCache(scopeOpt) {
+    _cacheEpoch++;
     if (!scopeOpt || scopeOpt === "ALL") {
       _rpcCache.clear();
+      _inFlightRpcs.clear();
       return;
     }
     const scopes = Array.isArray(scopeOpt) ? scopeOpt : [scopeOpt];
@@ -127,11 +152,34 @@
   }
 
   function setBoundedCache(key, entry) {
-    if (_rpcCache.size >= MAX_CLIENT_CACHE_ENTRIES && !_rpcCache.has(key)) {
+    if (_rpcCache.has(key)) _rpcCache.delete(key);
+    else if (_rpcCache.size >= MAX_CLIENT_CACHE_ENTRIES) {
       const oldestKey = _rpcCache.keys().next().value;
       if (oldestKey !== undefined) _rpcCache.delete(oldestKey);
     }
     _rpcCache.set(key, entry);
+  }
+
+  function inspectFreshnessFlags(fnName, args) {
+    const list = Array.isArray(args) ? args : [];
+    const payloadIdx = fnName === "dispatchPanelExt" ? 4 : (PANEL_DISPATCHERS[fnName] ? 1 : -1);
+    if (payloadIdx < 0) return { bypassHit: false, keyArgs: list };
+
+    const p = list[payloadIdx];
+    if (!p || typeof p !== "object" || Array.isArray(p)) return { bypassHit: false, keyArgs: list };
+
+    const hasTs = Object.prototype.hasOwnProperty.call(p, "_ts") && !!p._ts;
+    const hasFresh = p.forceFresh === true;
+    if (!hasTs && !hasFresh) return { bypassHit: false, keyArgs: list };
+
+    // Normalize cache key by omitting transient _ts / forceFresh so fresh response replaces old cache cleanly
+    const cleanPayload = {};
+    Object.keys(p).forEach(function (k) {
+      if (k !== "_ts" && k !== "forceFresh") cleanPayload[k] = p[k];
+    });
+    const normArgs = list.slice();
+    normArgs[payloadIdx] = cleanPayload;
+    return { bypassHit: true, keyArgs: normArgs };
   }
 
   function classifyRpc(fnName, args) {
@@ -182,11 +230,31 @@
     return { cacheable: false, ttlMs: 0, scope: "misc", invalidates: null };
   }
 
+  function isSecurityViolationResult(result) {
+    if (typeof result === "string") return result.indexOf("Security Violation") !== -1;
+    if (result && typeof result === "object") {
+      if (typeof result.msg === "string" && result.msg.indexOf("Security Violation") !== -1) return true;
+      if (typeof result.error === "string" && result.error.indexOf("Security Violation") !== -1) return true;
+    }
+    return false;
+  }
+
   function isCacheableResult(result) {
     if (result === null || result === undefined || result === "") return false;
-    if (result === "Security Violation") return false;
+    if (isSecurityViolationResult(result)) return false;
+
+    if (typeof result === "string") {
+      const s = result.trim();
+      if (!s) return false;
+      if (s.indexOf("Error:") === 0 || s.indexOf("Error loading") === 0) return false;
+      // Do not cache transient HTML error / rate-limit banners returned by fetch endpoints
+      if (s.indexOf("color:#dc3545") !== -1 && (s.indexOf("Error:") !== -1 || s.indexOf("बहुत अधिक अनुरोध") !== -1)) return false;
+      return true;
+    }
+
     if (typeof result === "object") {
-      if (result.success === false || result.ok === false || result.error) return false;
+      if (result.success === false || result.ok === false || result.error || result.configError === true) return false;
+      if (typeof result.status === "string" && result.status.toLowerCase() === "error") return false;
     }
     return true;
   }
@@ -240,6 +308,7 @@
         mode: "cors",
         credentials: "omit",
         cache: "no-store",
+        referrerPolicy: "no-referrer",
         headers: {
           "Content-Type": "application/json",
           "X-MZP-Client": CLIENT_HEADER_VALUE
@@ -255,7 +324,7 @@
       let parsed = null;
       try { parsed = rawText ? JSON.parse(rawText) : null; } catch (_) {}
 
-      if (resp.status === 403 && parsed && parsed.msg === "Security Violation") {
+      if (resp.status === 403 && parsed && String(parsed.msg || parsed.error || "").indexOf("Security Violation") !== -1) {
         clearClientCache("ALL");
         return "Security Violation";
       }
@@ -280,7 +349,7 @@
     const callArgs = Array.isArray(args) ? args : [];
     const o = opts || {};
 
-    // Clear cache automatically if active logged-in account changed
+    // Clear cache automatically if active logged-in account, token, or role changed
     const curUser = getActiveUserSignature();
     if (_lastActiveUser && curUser !== _lastActiveUser) {
       clearClientCache("ALL");
@@ -288,10 +357,12 @@
     _lastActiveUser = curUser;
 
     const meta = classifyRpc(cleanFn, callArgs);
-    const canCache = meta.cacheable && !o.bypassCache;
-    const cacheKey = canCache ? buildRpcCacheKey(cleanFn, callArgs, curUser) : "";
+    const freshInfo = inspectFreshnessFlags(cleanFn, callArgs);
+    const bypassReadHit = !!o.bypassCache || freshInfo.bypassHit;
+    const canWriteCache = meta.cacheable && !o.bypassCache;
+    const cacheKey = meta.cacheable ? buildRpcCacheKey(cleanFn, freshInfo.keyArgs, curUser) : "";
 
-    if (canCache && cacheKey) {
+    if (meta.cacheable && cacheKey && !bypassReadHit) {
       const hit = _rpcCache.get(cacheKey);
       if (hit && hit.expMs > Date.now()) {
         return safeClone(hit.value);
@@ -304,20 +375,22 @@
       }
     }
 
+    const startEpoch = _cacheEpoch;
     const reqPromise = executeNetworkRpc(cleanFn, callArgs, o);
-    if (canCache && cacheKey) _inFlightRpcs.set(cacheKey, reqPromise);
+    const trackInFlight = meta.cacheable && cacheKey && !bypassReadHit;
+    if (trackInFlight) _inFlightRpcs.set(cacheKey, reqPromise);
 
     try {
       const result = await reqPromise;
 
-      if (result === "Security Violation") {
+      if (isSecurityViolationResult(result)) {
         clearClientCache("ALL");
         return result;
       }
 
       if (meta.invalidates) {
         clearClientCache(meta.invalidates);
-      } else if (canCache && cacheKey && isCacheableResult(result)) {
+      } else if (canWriteCache && cacheKey && startEpoch === _cacheEpoch && isCacheableResult(result)) {
         setBoundedCache(cacheKey, {
           scope: meta.scope,
           expMs: Date.now() + meta.ttlMs,
@@ -327,7 +400,9 @@
 
       return safeClone(result);
     } finally {
-      if (canCache && cacheKey) _inFlightRpcs.delete(cacheKey);
+      if (trackInFlight && _inFlightRpcs.get(cacheKey) === reqPromise) {
+        _inFlightRpcs.delete(cacheKey);
+      }
     }
   }
 
@@ -346,6 +421,7 @@
         mode: "cors",
         credentials: "omit",
         cache: "no-store",
+        referrerPolicy: "no-referrer",
         headers: { "X-MZP-Client": CLIENT_HEADER_VALUE },
         signal: controller ? controller.signal : undefined
       });
@@ -369,7 +445,7 @@
     return new Proxy({}, {
       get: function (_target, prop) {
         if (prop === "__mzpBridge") return true;
-        if (prop === "then" || typeof prop === "symbol") return undefined;
+        if (typeof prop === "symbol" || PROXY_RESERVED_PROPS[prop]) return undefined;
 
         if (prop === "withSuccessHandler") {
           return function (fn) {
