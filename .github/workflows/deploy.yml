@@ -2,26 +2,47 @@ name: Deploy Mirzapur Mandal App
 
 on:
   push:
-    branches: [ "main" ] 
+    branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: "pages-deploy"
+  cancel-in-progress: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Insert Secret Link into HTML
+      - name: Stage Clean Public Site & Inject Optional Backup Link
         env:
           SECRET_URL: ${{ secrets.LINK }}
         run: |
-          sed -i "s|__SECRET_LINK_HERE__|$SECRET_URL|g" index.html
+          rm -rf _site
+          mkdir -p _site
+          cp index.html manifest.json sw.js _site/
+          cp icon*.png _site/ 2>/dev/null || true
+          if [ -d "cloudflare-ui" ]; then
+            cp -r cloudflare-ui _site/
+          fi
+          node -e '
+            const fs = require("fs");
+            const file = "_site/index.html";
+            const url = String(process.env.SECRET_URL || "").trim();
+            const html = fs.readFileSync(file, "utf8");
+            fs.writeFileSync(file, html.split("__SECRET_LINK_HERE__").join(url), "utf8");
+          '
 
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./
+          publish_dir: ./_site
+          enable_jekyll: false
