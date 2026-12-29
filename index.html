@@ -26,7 +26,8 @@
     <style>
         /* touch-action: manipulation jodne se tap/click turant register hota hai */
         body, html {
-            margin: 0; padding: 0; height: 100%; width: 100%;
+            margin: 0; padding: 0;
+            height: 100%; height: 100dvh; width: 100%;
             overflow: hidden; background-color: #ffffff;
             font-family: sans-serif; touch-action: manipulation;
         }
@@ -45,7 +46,11 @@
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         #loading-text { color: #004d99; font-weight: bold; font-size: 16px; letter-spacing: 0.5px; }
 
-        iframe { width: 100%; height: 100vh; border: none; display: block; opacity: 0; transition: opacity 0.18s ease; }
+        iframe {
+            width: 100%; height: 100%; height: 100dvh;
+            border: none; display: block; opacity: 0;
+            transition: opacity 0.18s ease;
+        }
         iframe.loaded { opacity: 1; }
     </style>
 </head>
@@ -57,7 +62,8 @@
     </div>
 
     <iframe id="appFrame"
-            allow="geolocation; microphone; camera"
+            title="Mirzapur Mandal App"
+            allow="camera; clipboard-write; web-share"
             referrerpolicy="no-referrer"
             loading="eager"></iframe>
 
@@ -70,14 +76,16 @@
             const CF_UI_URL = "./cloudflare-ui/app.html";
 
             // Existing GitHub Actions workflow isi placeholder ko Apps Script URL se replace karega
-            const GAS_BACKUP_URL = "__SECRET_LINK_HERE__";
+            const GAS_BACKUP_URL = String("__SECRET_LINK_HERE__").trim();
 
             const MODE_CACHE_KEY = "mzp_last_server_mode";
-            const MODE_CHECK_TIMEOUT_MS = 2200;
+            const MODE_CHECK_TIMEOUT_MS = 4000;
             const LOADER_FAILSAFE_MS = 8000;
 
             const isCfConfigured = /^https:\/\//i.test(CF_API_BASE) && CF_API_BASE.indexOf("REPLACE-WITH-YOUR-PAGES-PROJECT") === -1;
-            const hasGasBackup = /^https:\/\//i.test(GAS_BACKUP_URL) && GAS_BACKUP_URL.indexOf("__SECRET_LINK_HERE__") === -1;
+            const hasGasBackup =
+                GAS_BACKUP_URL.indexOf("__SECRET_LINK_HERE__") === -1 &&
+                /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec(?:[?#].*)?$/i.test(GAS_BACKUP_URL);
 
             const loader = document.getElementById("loading-overlay");
             const loadingText = document.getElementById("loading-text");
@@ -102,10 +110,10 @@
                 try { localStorage.setItem(MODE_CACHE_KEY, mode); } catch (_) {}
             }
 
-            // Service worker ko UI load hone ke baad register karein taaki App khulte hi hang na ho
+            // Service worker ko UI load hone ke baad register karein (always check fresh sw.js)
             if ("serviceWorker" in navigator) {
                 window.addEventListener("load", function () {
-                    navigator.serviceWorker.register("sw.js").catch(function (err) {
+                    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function (err) {
                         console.log("SW setup failed:", err);
                     });
                 });
@@ -166,6 +174,7 @@
                         mode: "cors",
                         credentials: "omit",
                         cache: "no-store",
+                        referrerPolicy: "no-referrer",
                         signal: controller ? controller.signal : undefined
                     });
                     if (!resp.ok) throw new Error("HTTP " + resp.status);
@@ -182,17 +191,21 @@
                 if (!isCfConfigured) {
                     return hasGasBackup ? "apps_script" : "cloudflare";
                 }
+                // Never trigger false GAS failover while device is offline
+                if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                    return "cloudflare";
+                }
                 try {
                     const liveMode = await fetchActiveServerMode();
                     saveLastKnownMode(liveMode);
                     return liveMode;
                 } catch (_) {
-                    // Cloudflare unreachable/timeout: auto-failover to Apps Script if backup exists
+                    // Cloudflare unreachable/timeout while online: auto-failover to Apps Script if backup exists
                     return hasGasBackup ? "apps_script" : "cloudflare";
                 }
             }
 
-            function isTrustedLoggedOutOrigin(origin) {
+            function isTrustedAppOrigin(origin) {
                 if (!origin) return false;
                 if (origin === window.location.origin) return true;
                 if (origin === "https://script.google.com") return true;
@@ -200,18 +213,18 @@
             }
 
             window.addEventListener("message", function (event) {
-                // 🔒 Strict Source Lock: only accept messages from our own embedded app iframe
+                // 🔒 Strict Source + Origin Lock: only accept messages from our own embedded app iframe
                 if (!frame.contentWindow || event.source !== frame.contentWindow) return;
+                if (!isTrustedAppOrigin(event.origin)) return;
 
-                // Existing logout reload handler (source + origin verified)
-                if (event.data === "logged_out" && isTrustedLoggedOutOrigin(event.origin)) {
+                // Logout reload handler
+                if (event.data === "logged_out") {
                     location.reload();
                     return;
                 }
 
-                // Live 1-Click Server Switcher handler from cloudflare-ui/app.html
+                // Live 1-Click Server Switcher handler (bidirectional: Cloudflare <-> Apps Script)
                 if (
-                    event.origin === window.location.origin &&
                     event.data &&
                     typeof event.data === "object" &&
                     event.data.type === "mzp_server_mode_changed"
