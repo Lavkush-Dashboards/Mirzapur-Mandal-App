@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: "pages-deploy"
@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -25,6 +27,7 @@ jobs:
         env:
           SECRET_URL: ${{ secrets.LINK }}
         run: |
+          set -euo pipefail
           rm -rf _site
           mkdir -p _site
           cp index.html manifest.json sw.js _site/
@@ -36,6 +39,10 @@ jobs:
             const fs = require("fs");
             const file = "_site/index.html";
             const url = String(process.env.SECRET_URL || "").trim();
+            if (url && (!/^https:\/\/[^\s"'\''<>]+$/i.test(url))) {
+              console.error("Invalid secrets.LINK format (must be a clean https:// URL).");
+              process.exit(1);
+            }
             const html = fs.readFileSync(file, "utf8");
             fs.writeFileSync(file, html.split("__SECRET_LINK_HERE__").join(url), "utf8");
           '
