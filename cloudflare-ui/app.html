@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge -->
-  <script src="./core/rpc-bridge.js?v=2"></script>
+  <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge (Synced v3) -->
+  <script src="./core/rpc-bridge.js?v=3"></script>
   <style id="coreStyles">
     .hidden { display: none !important; }
     * { box-sizing: border-box; }
@@ -197,6 +197,9 @@
   <div id="adminDashboardWrapper" class="hidden"></div>
 
   <script>
+    // 🔒 Synced with backend MIN_CLIENT_VERSION & rpc-bridge.js CLIENT_VERSION
+    const EXPECTED_MIN_BRIDGE_VERSION = 3;
+
     // 🚀 LAZY LOGIN-ONLY NETWORK TRACKING (Never hits third-party Geo-IP on authenticated loads)
     window.clientNetwork = { ip: "Unknown", loc: "Unknown", pin: "Unknown", isp: "Unknown" };
     window._gwNetFetchStarted = false;
@@ -262,6 +265,11 @@
 
     function isRpcBridgeReady() {
       return !!(window.google && window.google.script && window.google.script.run);
+    }
+
+    function isOutdatedVersionError(err) {
+      let msg = (err && err.message) ? String(err.message) : '';
+      return msg.indexOf('नया वर्ज़न') !== -1 || msg.indexOf('VERSION_OUTDATED') !== -1;
     }
 
     // =========================================================================
@@ -452,7 +460,8 @@
       }
 
       let tehsilName = o.hideTehsil ? "" : (cardEl.getAttribute('data-tehsil') || "");
-      let safeHdrStyle = o.headerStyle ? (' style="' + clientEscapeHtml(String(o.headerStyle).replace(/[<>"]/g, '')) + '"') : '';
+      let rawStyle = o.headerStyle ? String(o.headerStyle).replace(/[<>"]/g, '').replace(/url\s*\(|expression\s*\(/gi, '') : '';
+      let safeHdrStyle = rawStyle ? (' style="' + clientEscapeHtml(rawStyle) + '"') : '';
       let rawColor = String(o.linkColor || '#1d4ed8').trim();
       let safeLinkColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#1d4ed8';
       let titleText = clientEscapeHtml(o.title || '📋 पूरा बायोडाटा');
@@ -1420,6 +1429,8 @@
 
     function sendForgotOtp() {
       if (window._gwAuthBusy) return;
+      let sendBtn = document.getElementById('fpSendBtn');
+      if (sendBtn && sendBtn.disabled) return;
       const m = String(document.getElementById('fpMob').value || '').trim();
       if (!m) return Swal.fire('त्रुटि', 'कृपया अपना मोबाइल नंबर या ईमेल डालें!', 'warning');
       let ch = window._fpChannel || 'whatsapp';
@@ -1526,6 +1537,8 @@
 
     function sendLoginOtpNow() {
       if (window._gwAuthBusy) return;
+      let sendBtn = document.getElementById('lchSendBtn');
+      if (sendBtn && sendBtn.disabled) return;
       if (!window._lchState || !window._lchState.token) return backToLoginPage();
       let ch = window._lchState.selectedChannel || 'whatsapp';
       window._gwAuthBusy = true;
@@ -1623,6 +1636,25 @@
           .then(function() { location.reload(); });
         return;
       }
+      // 🔒 Enforce synced rpc-bridge version (blocks stale cached bridge files)
+      if (window.mzpCfApi && window.mzpCfApi.isCloudflareRuntime && Number(window.mzpCfApi.clientVersion || 0) < EXPECTED_MIN_BRIDGE_VERSION) {
+        try {
+          let lastTs = Number(sessionStorage.getItem('mzp_bridge_ver_reload_ts')) || 0;
+          if (Date.now() - lastTs > 15000) {
+            sessionStorage.setItem('mzp_bridge_ver_reload_ts', String(Date.now()));
+            showP("नया वर्ज़न अपडेट हो रहा है...");
+            if (window.caches && typeof window.caches.keys === 'function') {
+              window.caches.keys().then(function(ks) {
+                return Promise.all(ks.map(function(k) { return window.caches.delete(k); }));
+              }).finally(function() { location.reload(); });
+              return;
+            }
+            location.reload();
+            return;
+          }
+        } catch (e) {}
+      }
+
       const mob = (localStorage.getItem('uM') || '').trim(), storedPin = getStoredPin();
       if (!mob || !storedPin) {
         hideP();
@@ -1647,6 +1679,10 @@
         .withFailureHandler(err => {
           if (authCompleted) return; authCompleted = true;
           if (window.authWatchdogTimer) { clearTimeout(window.authWatchdogTimer); window.authWatchdogTimer = null; }
+          if (isOutdatedVersionError(err)) {
+            showP("नया वर्ज़न अपडेट हो रहा है...");
+            return;
+          }
           hideP();
           Swal.fire({ title: 'सर्वर त्रुटि', text: (err && err.message) ? err.message : 'सर्वर से संपर्क नहीं हो सका।', icon: 'error', showCancelButton: true, confirmButtonText: '🔄 फिर से कोशिश करें', cancelButtonText: 'लॉगिन पेज' })
             .then(r => { if (r.isConfirmed) checkAuth(); else logout(); });
@@ -1678,6 +1714,10 @@
         })
         .withFailureHandler(err => {
           window._gwAuthBusy = false;
+          if (isOutdatedVersionError(err)) {
+            showP("नया वर्ज़न अपडेट हो रहा है...");
+            return;
+          }
           hideP();
           Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'लॉगिन के समय सर्वर एरर आया।', 'error');
         })
