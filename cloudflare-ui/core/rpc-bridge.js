@@ -1,8 +1,10 @@
 // =======================================================================
 // 🌉 CLOUDFLARE PAGES RPC BRIDGE (Hardened Turbo Cached google.script.run)
 // Repo: Mirzapur-Mandal-App (Public) -> cloudflare-ui/core/rpc-bridge.js
-// Hardened: Epoch Race Guard + Error/Status Cache Rejection + Smart forceFresh/_ts
-//           + Token/Role User Signature + Vision OCR 90s Timeout + Prototype-Safe Proxy
+// Hardened: Version Kill-Switch Sync (v3 + HTTP 426 Auto-Upgrade) +
+//           Token-Exact Read/Write Classifier (Zero False Cache Wipes) +
+//           Epoch Race Guard + Error/Status Cache Rejection + Smart forceFresh/_ts +
+//           Role/Owner User Signature + Vision OCR 90s Timeout + Prototype-Safe Proxy
 // Zero Query-Param Override (Prevents Credential Redirect / Phishing)
 // =======================================================================
 
@@ -12,7 +14,15 @@
   // 🔒 Real Cloudflare Pages Backend URL (no trailing slash)
   const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
 
-  const CLIENT_HEADER_VALUE = "mzp-cf-ui-v1";
+  // 🔒 Synced with backend MIN_CLIENT_VERSION in src/index.js & wrangler.toml
+  const CLIENT_VERSION = 3;
+  const CLIENT_HEADER_VALUE = "mzp-cf-ui-v" + CLIENT_VERSION;
+  const RELOAD_GUARD_KEY = "mzp_ver_reload_ts";
+  const ALLOWED_PARENT_ORIGINS = [
+    "https://lavkush-dashboards.github.io",
+    global.location ? global.location.origin : ""
+  ];
+
   const DEFAULT_TIMEOUT_MS = 35000;
   const HEAVY_TIMEOUT_MS = 90000;
 
@@ -26,6 +36,7 @@
   const _inFlightRpcs = new Map();       // cacheKey -> Promise
   let _lastActiveUser = "";
   let _cacheEpoch = 0;
+  let _upgradeTriggered = false;
 
   // Warm up DNS + TLS handshake before user even clicks Login
   (function preconnectBackend() {
@@ -95,9 +106,54 @@
     prototype: true
   });
 
-  const READ_ONLY_ACTION_RE = /^(get|fetch|list|load|search|filter|read|stats|report|view|check|find|count|summary|dashboard)/i;
-  const MUTATING_ACTION_RE = /(save|add|create|insert|update|edit|delete|del|remove|rem|reset|clear|block|unblock|sync|send|verify|migrate|set|toggle|submit|mark|approve|reject|transfer|move|write|log|logout|login|ping|heartbeat|kill)/i;
+  const READ_FIRST_VERBS = frozenNullMap({
+    get: true, fetch: true, list: true, load: true, search: true, filter: true,
+    read: true, stats: true, report: true, view: true, check: true, find: true,
+    count: true, summary: true, dashboard: true, preview: true, inspect: true
+  });
+
+  const MUTATING_FIRST_VERBS = frozenNullMap({
+    save: true, add: true, create: true, insert: true, update: true, edit: true,
+    delete: true, del: true, remove: true, rem: true, reset: true, clear: true,
+    block: true, unblock: true, sync: true, send: true, verify: true, migrate: true,
+    set: true, toggle: true, submit: true, mark: true, approve: true, reject: true,
+    transfer: true, move: true, write: true, log: true, logout: true, login: true,
+    ping: true, heartbeat: true, kill: true, revoke: true, rename: true, reorder: true,
+    lock: true, unlock: true, enable: true, disable: true, start: true, run: true,
+    execute: true, apply: true, push: true, put: true, post: true, patch: true,
+    restore: true, archive: true, import: true
+  });
+
+  // Unambiguous write verbs that force mutating even inside compound read-prefixed names
+  const HARD_WRITE_TOKENS = frozenNullMap({
+    save: true, update: true, delete: true, insert: true, create: true,
+    remove: true, reset: true, clear: true, write: true, submit: true,
+    kill: true, revoke: true, migrate: true, unblock: true
+  });
+
   const NO_CACHE_SIDE_EFFECT_RE = /(upload|export|pdf|ocr|vision|download|print)/i;
+
+  function tokenizeActionName(act) {
+    return String(act || "")
+      .trim()
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean);
+  }
+
+  // Token-exact classification: prevents getSettings / getBlockMap / getActivityLogs from wiping caches
+  function isReadOnlyActionName(act) {
+    const tokens = tokenizeActionName(act);
+    if (tokens.length === 0) return false;
+    const first = tokens[0];
+    if (MUTATING_FIRST_VERBS[first]) return false;
+    if (!READ_FIRST_VERBS[first]) return false;
+    for (let i = 1; i < tokens.length; i++) {
+      if (HARD_WRITE_TOKENS[tokens[i]]) return false;
+    }
+    return true;
+  }
 
   function fastHash(str) {
     let h1 = 0x811c9dc5;
@@ -116,21 +172,26 @@
   function safeClone(val) {
     if (val === null || val === undefined || typeof val !== "object") return val;
     try {
+      if (typeof global.structuredClone === "function") return global.structuredClone(val);
+    } catch (_) {}
+    try {
       return JSON.parse(JSON.stringify(val));
     } catch (_) {
       return val;
     }
   }
 
-  // Tracks mobile + session token + active role so re-login/role-switch always clears stale cache
+  // Tracks mobile + session token + active role + privilege flags so role/owner changes always clear stale cache
   function getActiveUserSignature() {
     try {
       if (!global.localStorage) return "";
       const m = String(global.localStorage.getItem("uM") || "").trim();
       const p = String(global.localStorage.getItem("uP") || "").trim();
       const r = String(global.localStorage.getItem("activeRole") || "").trim();
+      const sa = String(global.localStorage.getItem("isSysAdmin") || "").trim();
+      const ow = String(global.localStorage.getItem("isOwnerOrDev") || "").trim();
       if (!m && !p) return "";
-      return fastHash(`${m}|${p}|${r}`);
+      return fastHash(`${m}|${p}|${r}|${sa}|${ow}`);
     } catch (_) {
       return "";
     }
@@ -148,6 +209,65 @@
       if (entry && scopes.includes(entry.scope)) {
         _rpcCache.delete(k);
       }
+    }
+  }
+
+  // 🔒 One-shot auto-upgrade when server rejects old client with HTTP 426 (prevents infinite reload loops)
+  function triggerOutdatedClientUpgrade(minVersion) {
+    clearClientCache("ALL");
+    if (_upgradeTriggered) return;
+    _upgradeTriggered = true;
+
+    try {
+      const lastTs = Number(global.sessionStorage && global.sessionStorage.getItem(RELOAD_GUARD_KEY)) || 0;
+      const now = Date.now();
+      if (now - lastTs < 15000) return;
+      if (global.sessionStorage) global.sessionStorage.setItem(RELOAD_GUARD_KEY, String(now));
+    } catch (_) {}
+
+    const doReload = function () {
+      try {
+        if (global.parent && global.parent !== global) {
+          const payload = { type: "mzp_force_reload_outdated", minVersion: Number(minVersion) || (CLIENT_VERSION + 1) };
+          ALLOWED_PARENT_ORIGINS.forEach(function (orig, idx) {
+            if (orig && ALLOWED_PARENT_ORIGINS.indexOf(orig) === idx) {
+              try { global.parent.postMessage(payload, orig); } catch (_) {}
+            }
+          });
+          setTimeout(function () {
+            try { global.location.reload(); } catch (_) {}
+          }, 700);
+          return;
+        }
+        global.location.reload();
+      } catch (_) {}
+    };
+
+    const cleanupTasks = [];
+    try {
+      if (global.caches && typeof global.caches.keys === "function") {
+        cleanupTasks.push(
+          global.caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return global.caches.delete(k); }));
+          }).catch(function () {})
+        );
+      }
+    } catch (_) {}
+
+    try {
+      if (global.navigator && global.navigator.serviceWorker && typeof global.navigator.serviceWorker.getRegistrations === "function") {
+        cleanupTasks.push(
+          global.navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (reg) { return reg.update().catch(function () {}); }));
+          }).catch(function () {})
+        );
+      }
+    } catch (_) {}
+
+    if (cleanupTasks.length > 0) {
+      Promise.all(cleanupTasks).finally(function () { setTimeout(doReload, 150); });
+    } else {
+      setTimeout(doReload, 150);
     }
   }
 
@@ -200,11 +320,11 @@
         return { cacheable: true, ttlMs: EXT_UI_CACHE_TTL_MS, scope: "ext", invalidates: null };
       }
       const act = String(list[3] || "").trim();
-      if (act && READ_ONLY_ACTION_RE.test(act) && !MUTATING_ACTION_RE.test(act) && !NO_CACHE_SIDE_EFFECT_RE.test(act)) {
-        return { cacheable: true, ttlMs: READ_RPC_CACHE_TTL_MS, scope: "ext", invalidates: null };
-      }
       if (NO_CACHE_SIDE_EFFECT_RE.test(act)) {
         return { cacheable: false, ttlMs: 0, scope: "ext", invalidates: null };
+      }
+      if (act && isReadOnlyActionName(act)) {
+        return { cacheable: true, ttlMs: READ_RPC_CACHE_TTL_MS, scope: "ext", invalidates: null };
       }
       return { cacheable: false, ttlMs: 0, scope: "ext", invalidates: "ALL" };
     }
@@ -214,7 +334,7 @@
       if (NO_CACHE_SIDE_EFFECT_RE.test(act)) {
         return { cacheable: false, ttlMs: 0, scope: fn, invalidates: null };
       }
-      if (act && READ_ONLY_ACTION_RE.test(act) && !MUTATING_ACTION_RE.test(act)) {
+      if (act && isReadOnlyActionName(act)) {
         return { cacheable: true, ttlMs: READ_RPC_CACHE_TTL_MS, scope: fn, invalidates: null };
       }
       // Mutating action: clear relevant panel caches immediately
@@ -324,6 +444,12 @@
       let parsed = null;
       try { parsed = rawText ? JSON.parse(rawText) : null; } catch (_) {}
 
+      // 🔒 Old-Version Kill Switch handler (HTTP 426 Upgrade Required)
+      if (resp.status === 426 || (parsed && parsed.code === "VERSION_OUTDATED")) {
+        triggerOutdatedClientUpgrade(parsed && parsed.minVersion);
+        throw new Error((parsed && parsed.error) ? String(parsed.error) : "ऐप का नया वर्ज़न उपलब्ध है। कृपया रिफ्रेश करें।");
+      }
+
       if (resp.status === 403 && parsed && String(parsed.msg || parsed.error || "").indexOf("Security Violation") !== -1) {
         clearClientCache("ALL");
         return "Security Violation";
@@ -349,7 +475,7 @@
     const callArgs = Array.isArray(args) ? args : [];
     const o = opts || {};
 
-    // Clear cache automatically if active logged-in account, token, or role changed
+    // Clear cache automatically if active logged-in account, token, role, or privilege changed
     const curUser = getActiveUserSignature();
     if (_lastActiveUser && curUser !== _lastActiveUser) {
       clearClientCache("ALL");
@@ -428,6 +554,9 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || data.ok !== true) throw new Error("Invalid mode response");
+      if (Number(data.minClientVersion) > CLIENT_VERSION) {
+        triggerOutdatedClientUpgrade(data.minClientVersion);
+      }
       return data;
     } finally {
       if (timerId) clearTimeout(timerId);
@@ -501,6 +630,8 @@
   // Expose reusable Cloudflare API helpers
   global.mzpCfApi = Object.freeze({
     isCloudflareRuntime: true,
+    clientVersion: CLIENT_VERSION,
+    getClientHeader: function () { return CLIENT_HEADER_VALUE; },
     getBaseUrl: function () { return CF_API_BASE; },
     callRpc: invokeRpc,
     clearCache: clearClientCache,
