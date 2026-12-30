@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="referrer" content="no-referrer">
 
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#0088cc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -71,14 +71,16 @@
         (function initSmartRouter() {
             "use strict";
 
-            // 🔒 Real Cloudflare Pages URL (no trailing slash, synced with rpc-bridge.js)
+            // 🔒 Real Cloudflare Pages URL & Synced Version Lock (matches src/index.js + rpc-bridge.js v3)
             const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
-            const CF_UI_URL = "./cloudflare-ui/app.html";
+            const SHELL_CLIENT_VERSION = 3;
+            const CF_UI_URL = "./cloudflare-ui/app.html?v=" + SHELL_CLIENT_VERSION;
 
             // Existing GitHub Actions workflow isi placeholder ko Apps Script URL se replace karega
             const GAS_BACKUP_URL = String("__SECRET_LINK_HERE__").trim();
 
             const MODE_CACHE_KEY = "mzp_last_server_mode";
+            const SHELL_RELOAD_GUARD_KEY = "mzp_shell_reload_ts";
             const MODE_CHECK_TIMEOUT_MS = 4000;
             const LOADER_FAILSAFE_MS = 8000;
 
@@ -95,6 +97,7 @@
             let currentLoadedMode = "";
             let hideTimer = null;
             let failsafeTimer = null;
+            let _shellReloading = false;
 
             function readLastKnownMode() {
                 try {
@@ -113,9 +116,15 @@
             // Service worker ko UI load hone ke baad register karein (always check fresh sw.js)
             if ("serviceWorker" in navigator) {
                 window.addEventListener("load", function () {
-                    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(function (err) {
-                        console.log("SW setup failed:", err);
-                    });
+                    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+                        .then(function (reg) {
+                            if (reg && typeof reg.update === "function") {
+                                reg.update().catch(function () {});
+                            }
+                        })
+                        .catch(function (err) {
+                            console.log("SW setup failed:", err);
+                        });
                 });
             }
 
@@ -128,16 +137,65 @@
             }
 
             function hideLoader() {
+                if (_shellReloading) return;
                 if (failsafeTimer) { clearTimeout(failsafeTimer); failsafeTimer = null; }
                 frame.classList.add("loaded");
                 if (loader.style.display === "none") return;
                 loader.style.opacity = "0";
                 hideTimer = setTimeout(function () {
-                    loader.style.display = "none";
+                    if (!_shellReloading) loader.style.display = "none";
                 }, 200);
             }
 
+            // 🧹 Automatic Phone Cache Wipe + One-Shot Safe Reload on Outdated Client Version
+            function triggerShellCacheWipeAndReload() {
+                if (_shellReloading) return;
+                try {
+                    const lastTs = Number(sessionStorage.getItem(SHELL_RELOAD_GUARD_KEY)) || 0;
+                    const now = Date.now();
+                    if (now - lastTs < 15000) return;
+                    sessionStorage.setItem(SHELL_RELOAD_GUARD_KEY, String(now));
+                } catch (_) {}
+
+                _shellReloading = true;
+                showLoader("नया वर्ज़न अपडेट हो रहा है...");
+
+                const tasks = [];
+                try {
+                    if (window.caches && typeof window.caches.keys === "function") {
+                        tasks.push(
+                            window.caches.keys().then(function (keys) {
+                                return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+                            }).catch(function () {})
+                        );
+                    }
+                } catch (_) {}
+
+                try {
+                    if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistrations === "function") {
+                        tasks.push(
+                            navigator.serviceWorker.getRegistrations().then(function (regs) {
+                                return Promise.all(regs.map(function (reg) { return reg.update().catch(function () {}); }));
+                            }).catch(function () {})
+                        );
+                    }
+                } catch (_) {}
+
+                const finishReload = function () {
+                    setTimeout(function () {
+                        try { location.reload(); } catch (_) {}
+                    }, 150);
+                };
+
+                if (tasks.length > 0) {
+                    Promise.all(tasks).finally(finishReload);
+                } else {
+                    finishReload();
+                }
+            }
+
             function loadTarget(mode) {
+                if (_shellReloading) return;
                 const useGas = (mode === "apps_script" && hasGasBackup);
                 const resolvedMode = useGas ? "apps_script" : "cloudflare";
                 if (targetAssigned && currentLoadedMode === resolvedMode) return;
@@ -155,7 +213,7 @@
             }
 
             frame.addEventListener("load", function () {
-                if (!targetAssigned) return;
+                if (!targetAssigned || _shellReloading) return;
                 hideLoader();
             });
 
@@ -180,8 +238,13 @@
                     if (!resp.ok) throw new Error("HTTP " + resp.status);
                     const data = await resp.json();
                     if (!data || data.ok !== true) throw new Error("Invalid mode payload");
-                    if (data.allowFailover === false) return "cloudflare";
-                    return data.mode === "apps_script" ? "apps_script" : "cloudflare";
+                    const mode = (data.allowFailover === false)
+                        ? "cloudflare"
+                        : (data.mode === "apps_script" ? "apps_script" : "cloudflare");
+                    return {
+                        mode: mode,
+                        minClientVersion: Number(data.minClientVersion) || 0
+                    };
                 } finally {
                     if (timerId) clearTimeout(timerId);
                 }
@@ -196,9 +259,13 @@
                     return "cloudflare";
                 }
                 try {
-                    const liveMode = await fetchActiveServerMode();
-                    saveLastKnownMode(liveMode);
-                    return liveMode;
+                    const info = await fetchActiveServerMode();
+                    if (info.minClientVersion > SHELL_CLIENT_VERSION) {
+                        triggerShellCacheWipeAndReload();
+                        return "cloudflare";
+                    }
+                    saveLastKnownMode(info.mode);
+                    return info.mode;
                 } catch (_) {
                     // Cloudflare unreachable/timeout while online: auto-failover to Apps Script if backup exists
                     return hasGasBackup ? "apps_script" : "cloudflare";
@@ -223,6 +290,17 @@
                     return;
                 }
 
+                // 🔒 Old-Version Kill Switch handler from cloudflare-ui/core/rpc-bridge.js (same-origin only)
+                if (
+                    event.origin === window.location.origin &&
+                    event.data &&
+                    typeof event.data === "object" &&
+                    event.data.type === "mzp_force_reload_outdated"
+                ) {
+                    triggerShellCacheWipeAndReload();
+                    return;
+                }
+
                 // Live 1-Click Server Switcher handler (bidirectional: Cloudflare <-> Apps Script)
                 if (
                     event.data &&
@@ -242,17 +320,19 @@
 
             // 🚀 Zero-Wait Optimistic Launch:
             // Agar last mode Cloudflare (ya first visit) hai, to app.html turant load karo
-            // aur /api/server-mode ko parallel verify karo; mismatch/failover par auto-switch ho jayega.
+            // aur /api/server-mode ko parallel verify karo (version lock + failover dono sync).
             const lastMode = readLastKnownMode();
             if (isCfConfigured && lastMode !== "apps_script") {
                 loadTarget("cloudflare");
-                if (hasGasBackup) {
-                    resolveActiveMode().then(function (liveMode) {
-                        if (liveMode !== currentLoadedMode) loadTarget(liveMode);
-                    });
-                }
+                resolveActiveMode().then(function (liveMode) {
+                    if (!_shellReloading && hasGasBackup && liveMode !== currentLoadedMode) {
+                        loadTarget(liveMode);
+                    }
+                });
             } else {
-                resolveActiveMode().then(loadTarget);
+                resolveActiveMode().then(function (liveMode) {
+                    if (!_shellReloading) loadTarget(liveMode);
+                });
             }
         })();
     </script>
