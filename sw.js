@@ -1,14 +1,18 @@
 // =======================================================================
-// ⚡ MIRZAPUR MANDAL APP — SMART NETWORK-FIRST SERVICE WORKER
+// ⚡ MIRZAPUR MANDAL APP — SMART SPEED + VERSION-SAFE SERVICE WORKER
 // Repo: Mirzapur-Mandal-App (Public) -> sw.js
-// Hardened: Scope Lock + Query-Normalized Bounded Cache (Max 20 Entries) +
-//           Redirect-Safe Navigate + HTTP 200/Public-Only Cache + waitUntil
+// Hardened: Scope Lock + Strict Versioned Cache Key (?v=N) +
+//           SWR for Versioned Cloudflare UI + Bounded-Timeout Network-First
+//           + Redirect-Safe Navigate + HTTP 200/Public-Only Cache + waitUntil
 // Auto-Wipes Old Caches | Zero Stale HTML/JS | Zero Phone Bloat | API-Bypass
 // =======================================================================
 
-const CACHE_NAME = "mirzapur-mandal-v4";
+const CACHE_NAME = "mirzapur-mandal-v5";
 const SHELL_ASSETS = ["./", "./index.html", "./manifest.json"];
 const MAX_CACHE_ENTRIES = 20;
+const DOC_NET_RACE_MS = 2200;
+const DOC_NET_HARD_TIMEOUT_MS = 8000;
+const DOC_COLD_TIMEOUT_MS = 12000;
 
 function isWithinScope(urlHref) {
   const scope = (self.registration && self.registration.scope)
@@ -19,6 +23,14 @@ function isWithinScope(urlHref) {
 
 function normalizeCacheKey(url) {
   return `${url.origin}${url.pathname}`;
+}
+
+function getVersionedUiCacheKey(url) {
+  if (!url.pathname.includes("/cloudflare-ui/")) return "";
+  if (!/\.(html|js|css|json)$/i.test(url.pathname)) return "";
+  const v = url.searchParams.get("v");
+  if (!v || !/^[a-zA-Z0-9._-]{1,32}$/.test(v)) return "";
+  return `${url.origin}${url.pathname}?v=${v}`;
 }
 
 function isCacheableResponse(res) {
@@ -68,7 +80,7 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// 2. ACTIVATE: Delete ALL old caches (v1, v2, v3, etc.) & take immediate control
+// 2. ACTIVATE: Delete ALL old caches (v1, v2, v3, v4, etc.) & take immediate control
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -82,7 +94,7 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// 3. FETCH: Bypass APIs & POST | Network-First for HTML/JS/CSS | Bounded Cache
+// 3. FETCH: Bypass APIs & POST | SWR for Versioned UI | Fast Bounded Network-First for Shell
 self.addEventListener("fetch", (event) => {
   const req = event.request;
 
@@ -108,38 +120,127 @@ self.addEventListener("fetch", (event) => {
   // Never cache API endpoints or the service worker file itself
   if (url.pathname.includes("/api/") || url.pathname.endsWith("/sw.js")) return;
 
-  const cacheKey = normalizeCacheKey(url);
+  // Versioned Cloudflare UI (?v=N): Instant Stale-While-Revalidate + Background Refresh
+  // Cache key includes ?v=N so new deployments (e.g. ?v=5) bypass old cache immediately.
+  const versionedUiKey = getVersionedUiCacheKey(url);
+  if (versionedUiKey) {
+    let settleBg = null;
+    const bgDone = new Promise((resolve) => { settleBg = resolve; });
+    event.waitUntil(bgDone);
 
+    event.respondWith(
+      caches.match(versionedUiKey).then((cached) => {
+        let cacheWrite = Promise.resolve();
+        const networkFetch = fetch(
+          new Request(url.href, { cache: "no-cache", credentials: "same-origin", redirect: "follow" })
+        )
+          .then((res) => {
+            if (res && res.redirected && req.mode === "navigate") {
+              return Response.redirect(res.url, 302);
+            }
+            if (res && res.status >= 500 && cached) {
+              return cached;
+            }
+            if (isCacheableResponse(res)) {
+              cacheWrite = putBoundedCache(versionedUiKey, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cached || offlineResponse(req.mode === "navigate"))
+          .finally(() =>
+            Promise.resolve(cacheWrite)
+              .catch(() => {})
+              .finally(() => { if (settleBg) settleBg(); })
+          );
+
+        if (cached) {
+          return cached;
+        }
+        return networkFetch;
+      }).catch(() => {
+        if (settleBg) settleBg();
+        return offlineResponse(req.mode === "navigate");
+      })
+    );
+    return;
+  }
+
+  const cacheKey = normalizeCacheKey(url);
   const isDocOrCode =
     req.mode === "navigate" ||
     /\.(html|js|css|json)$/i.test(url.pathname) ||
     url.pathname.endsWith("/");
 
   if (isDocOrCode) {
-    // Network-First: Always validate fresh GitHub Pages & Cloudflare UI updates (ETag-fast)
+    // Bounded-Timeout Network-First: Fresh GitHub Pages shell when fast; instant cache fallback on slow/offline networks
+    let settleBg = null;
+    const bgDone = new Promise((resolve) => { settleBg = resolve; });
+    event.waitUntil(bgDone);
+
+    const findCachedDoc = () =>
+      caches.match(cacheKey).then((directHit) => {
+        if (directHit) return directHit;
+        if (req.mode === "navigate") {
+          return caches.match("./index.html").then((idx) => idx || caches.match("./"));
+        }
+        return null;
+      });
+
     event.respondWith(
-      fetch(new Request(url.href, { cache: "no-cache", credentials: "same-origin", redirect: "follow" }))
-        .then((res) => {
-          if (res && res.redirected && req.mode === "navigate") {
-            return Response.redirect(res.url, 302);
+      findCachedDoc()
+        .then((cached) => {
+          const timeoutMs = cached ? DOC_NET_HARD_TIMEOUT_MS : DOC_COLD_TIMEOUT_MS;
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const abortTimer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs) : null;
+          let cacheWrite = Promise.resolve();
+
+          const netPromise = fetch(
+            new Request(url.href, {
+              cache: "no-cache",
+              credentials: "same-origin",
+              redirect: "follow",
+              signal: ctrl ? ctrl.signal : undefined
+            })
+          )
+            .then((res) => {
+              if (res && res.redirected && req.mode === "navigate") {
+                return Response.redirect(res.url, 302);
+              }
+              if (res && res.status >= 500 && cached) {
+                return cached;
+              }
+              if (isCacheableResponse(res)) {
+                cacheWrite = putBoundedCache(cacheKey, res.clone());
+              }
+              return res;
+            })
+            .catch(() => cached || offlineResponse(req.mode === "navigate"))
+            .finally(() => {
+              if (abortTimer) clearTimeout(abortTimer);
+              return Promise.resolve(cacheWrite)
+                .catch(() => {})
+                .finally(() => { if (settleBg) settleBg(); });
+            });
+
+          if (!cached) {
+            return netPromise;
           }
-          if (isCacheableResponse(res)) {
-            const copy = res.clone();
-            event.waitUntil(putBoundedCache(cacheKey, copy));
-          }
-          return res;
+
+          let raceTimer = null;
+          return Promise.race([
+            netPromise.then((res) => {
+              if (raceTimer) clearTimeout(raceTimer);
+              return res;
+            }),
+            new Promise((resolve) => {
+              raceTimer = setTimeout(() => resolve(cached), DOC_NET_RACE_MS);
+            })
+          ]);
         })
-        .catch(() =>
-          caches.match(cacheKey).then((cached) => {
-            if (cached) return cached;
-            if (req.mode === "navigate") {
-              return caches.match("./index.html").then((idx) =>
-                idx || caches.match("./").then((root) => root || offlineResponse(true))
-              );
-            }
-            return offlineResponse(false);
-          })
-        )
+        .catch(() => {
+          if (settleBg) settleBg();
+          return offlineResponse(req.mode === "navigate");
+        })
     );
     return;
   }
@@ -148,23 +249,34 @@ self.addEventListener("fetch", (event) => {
   const isStaticMedia = /\.(png|jpe?g|webp|svg|ico|gif|woff2?)$/i.test(url.pathname);
   if (!isStaticMedia) return;
 
+  let settleMediaBg = null;
+  const mediaBgDone = new Promise((resolve) => { settleMediaBg = resolve; });
+  event.waitUntil(mediaBgDone);
+
   event.respondWith(
     caches.match(cacheKey).then((cached) => {
+      let cacheWrite = Promise.resolve();
       const networkFetch = fetch(new Request(url.href, { cache: "no-cache", credentials: "same-origin" }))
         .then((res) => {
           if (isCacheableResponse(res)) {
-            const copy = res.clone();
-            event.waitUntil(putBoundedCache(cacheKey, copy));
+            cacheWrite = putBoundedCache(cacheKey, res.clone());
           }
           return res;
         })
-        .catch(() => cached || offlineResponse(false));
+        .catch(() => cached || offlineResponse(false))
+        .finally(() =>
+          Promise.resolve(cacheWrite)
+            .catch(() => {})
+            .finally(() => { if (settleMediaBg) settleMediaBg(); })
+        );
 
       if (cached) {
-        event.waitUntil(networkFetch.catch(() => {}));
         return cached;
       }
       return networkFetch;
+    }).catch(() => {
+      if (settleMediaBg) settleMediaBg();
+      return offlineResponse(false);
     })
   );
 });
