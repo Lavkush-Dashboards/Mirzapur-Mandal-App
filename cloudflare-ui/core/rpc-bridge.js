@@ -1,7 +1,7 @@
 // =======================================================================
 // 🌉 CLOUDFLARE PAGES RPC BRIDGE (Hardened Turbo Cached google.script.run)
 // Repo: Mirzapur-Mandal-App (Public) -> cloudflare-ui/core/rpc-bridge.js
-// Hardened: Version Kill-Switch Sync (v3 + HTTP 426 Auto-Upgrade) +
+// Hardened: Version Kill-Switch Sync (v4 + HTTP 426 Auto-Upgrade) +
 //           Token-Exact Read/Write Classifier (Zero False Cache Wipes) +
 //           Epoch Race Guard + Error/Status Cache Rejection + Smart forceFresh/_ts +
 //           Role/Owner User Signature + Vision OCR 90s Timeout + Prototype-Safe Proxy
@@ -15,7 +15,7 @@
   const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
 
   // 🔒 Synced with backend MIN_CLIENT_VERSION in src/index.js & wrangler.toml
-  const CLIENT_VERSION = 3;
+  const CLIENT_VERSION = 4;
   const CLIENT_HEADER_VALUE = "mzp-cf-ui-v" + CLIENT_VERSION;
   const RELOAD_GUARD_KEY = "mzp_ver_reload_ts";
   const ALLOWED_PARENT_ORIGINS = [
