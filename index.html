@@ -71,15 +71,16 @@
         (function initSmartRouter() {
             "use strict";
 
-            // 🔒 Real Cloudflare Pages URL & Synced Version Lock (matches src/index.js + rpc-bridge.js v3)
+            // 🔒 Real Cloudflare Pages URL & Synced Version Lock (matches src/index.js + rpc-bridge.js v4)
             const CF_API_BASE = "https://mzp-mndl-app.pages.dev".replace(/\/+$/, "");
-            const SHELL_CLIENT_VERSION = 3;
+            const SHELL_CLIENT_VERSION = 4;
             const CF_UI_URL = "./cloudflare-ui/app.html?v=" + SHELL_CLIENT_VERSION;
 
             // Existing GitHub Actions workflow isi placeholder ko Apps Script URL se replace karega
             const GAS_BACKUP_URL = String("__SECRET_LINK_HERE__").trim();
 
             const MODE_CACHE_KEY = "mzp_last_server_mode";
+            const LOCAL_EMERGENCY_KEY = "mzp_gas_local_emergency";
             const SHELL_RELOAD_GUARD_KEY = "mzp_shell_reload_ts";
             const MODE_CHECK_TIMEOUT_MS = 4000;
             const LOADER_FAILSAFE_MS = 8000;
@@ -111,6 +112,21 @@
             function saveLastKnownMode(mode) {
                 if (mode !== "cloudflare" && mode !== "apps_script") return;
                 try { localStorage.setItem(MODE_CACHE_KEY, mode); } catch (_) {}
+            }
+
+            function readLocalEmergencyGas() {
+                try {
+                    return localStorage.getItem(LOCAL_EMERGENCY_KEY) === "1";
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function setLocalEmergencyGas(enabled) {
+                try {
+                    if (enabled) localStorage.setItem(LOCAL_EMERGENCY_KEY, "1");
+                    else localStorage.removeItem(LOCAL_EMERGENCY_KEY);
+                } catch (_) {}
             }
 
             // Service worker ko UI load hone ke baad register karein (always check fresh sw.js)
@@ -250,25 +266,25 @@
                 }
             }
 
-            async function resolveActiveMode() {
+            async function resolveActiveMode(fallbackMode) {
+                const safeFallback = (fallbackMode === "apps_script" && hasGasBackup) ? "apps_script" : "cloudflare";
                 if (!isCfConfigured) {
                     return hasGasBackup ? "apps_script" : "cloudflare";
                 }
-                // Never trigger false GAS failover while device is offline
+                // Never leave active mode while offline or on transient network/5xx errors
                 if (typeof navigator !== "undefined" && navigator.onLine === false) {
-                    return "cloudflare";
+                    return safeFallback;
                 }
                 try {
                     const info = await fetchActiveServerMode();
                     if (info.minClientVersion > SHELL_CLIENT_VERSION) {
                         triggerShellCacheWipeAndReload();
-                        return "cloudflare";
+                        return safeFallback;
                     }
                     saveLastKnownMode(info.mode);
                     return info.mode;
                 } catch (_) {
-                    // Cloudflare unreachable/timeout while online: auto-failover to Apps Script if backup exists
-                    return hasGasBackup ? "apps_script" : "cloudflare";
+                    return safeFallback;
                 }
             }
 
@@ -279,9 +295,24 @@
                 return /^https:\/\/([a-z0-9-]+-)?script\.googleusercontent\.com$/i.test(origin);
             }
 
+            function isFromAppFrameTree(sourceWin) {
+                if (!frame || !frame.contentWindow || !sourceWin) return false;
+                if (sourceWin === frame.contentWindow) return true;
+                try {
+                    let cur = sourceWin;
+                    for (let i = 0; i < 4; i++) {
+                        const p = cur.parent;
+                        if (!p || p === cur) break;
+                        if (p === frame.contentWindow) return true;
+                        cur = p;
+                    }
+                } catch (_) {}
+                return false;
+            }
+
             window.addEventListener("message", function (event) {
-                // 🔒 Strict Source + Origin Lock: only accept messages from our own embedded app iframe
-                if (!frame.contentWindow || event.source !== frame.contentWindow) return;
+                // 🔒 Strict Frame-Tree Source + Origin Lock (supports both Cloudflare frame & nested Apps Script HtmlService frame)
+                if (!isFromAppFrameTree(event.source)) return;
                 if (!isTrustedAppOrigin(event.origin)) return;
 
                 // Logout reload handler
@@ -309,29 +340,52 @@
                 ) {
                     const requestedMode = String(event.data.mode || "").trim().toLowerCase();
                     if (requestedMode === "cloudflare") {
+                        setLocalEmergencyGas(false);
                         saveLastKnownMode("cloudflare");
                         loadTarget("cloudflare");
                     } else if (requestedMode === "apps_script" && hasGasBackup) {
+                        setLocalEmergencyGas(event.data.localEmergency === true);
                         saveLastKnownMode("apps_script");
                         loadTarget("apps_script");
                     }
                 }
             }, false);
 
-            // 🚀 Zero-Wait Optimistic Launch:
-            // Agar last mode Cloudflare (ya first visit) hai, to app.html turant load karo
-            // aur /api/server-mode ko parallel verify karo (version lock + failover dono sync).
+            // 🚀 Zero-Wait Mode-Isolated Startup (0ms launch on active mode; Apps Script stays isolated from CF outages)
+            const urlParams = (function () {
+                try { return new URLSearchParams(window.location.search || ""); } catch (_) { return null; }
+            })();
+            const rawServerParam = urlParams ? String(urlParams.get("server") || "").trim().toLowerCase() : "";
+            const urlServerOverride = (rawServerParam === "cloudflare" || rawServerParam === "apps_script") ? rawServerParam : "";
+
+            if (urlServerOverride === "cloudflare") {
+                setLocalEmergencyGas(false);
+                saveLastKnownMode("cloudflare");
+            }
+
             const lastMode = readLastKnownMode();
-            if (isCfConfigured && lastMode !== "apps_script") {
-                loadTarget("cloudflare");
-                resolveActiveMode().then(function (liveMode) {
-                    if (!_shellReloading && hasGasBackup && liveMode !== currentLoadedMode) {
+            const isLocalEmergencyGas = readLocalEmergencyGas() && hasGasBackup && urlServerOverride !== "cloudflare";
+            const bootMode = (!isCfConfigured && hasGasBackup)
+                ? "apps_script"
+                : (urlServerOverride === "apps_script" && hasGasBackup)
+                    ? "apps_script"
+                    : (urlServerOverride === "cloudflare")
+                        ? "cloudflare"
+                        : isLocalEmergencyGas
+                            ? "apps_script"
+                            : (lastMode === "apps_script" && hasGasBackup)
+                                ? "apps_script"
+                                : "cloudflare";
+
+            loadTarget(bootMode);
+
+            if (isCfConfigured && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+                resolveActiveMode(bootMode).then(function (liveMode) {
+                    if (_shellReloading) return;
+                    if (isLocalEmergencyGas || urlServerOverride) return;
+                    if (hasGasBackup && liveMode !== currentLoadedMode) {
                         loadTarget(liveMode);
                     }
-                });
-            } else {
-                resolveActiveMode().then(function (liveMode) {
-                    if (!_shellReloading) loadTarget(liveMode);
                 });
             }
         })();
