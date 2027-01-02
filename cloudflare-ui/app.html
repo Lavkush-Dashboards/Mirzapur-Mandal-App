@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge (Synced v3) -->
-  <script src="./core/rpc-bridge.js?v=3"></script>
+  <!-- 🌉 Self-Dependent Cloudflare Pages RPC Bridge (Synced v4) -->
+  <script src="./core/rpc-bridge.js?v=4"></script>
   <style id="coreStyles">
     .hidden { display: none !important; }
     * { box-sizing: border-box; }
@@ -198,7 +198,7 @@
 
   <script>
     // 🔒 Synced with backend MIN_CLIENT_VERSION & rpc-bridge.js CLIENT_VERSION
-    const EXPECTED_MIN_BRIDGE_VERSION = 3;
+    const EXPECTED_MIN_BRIDGE_VERSION = 4;
 
     // 🚀 LAZY LOGIN-ONLY NETWORK TRACKING (Never hits third-party Geo-IP on authenticated loads)
     window.clientNetwork = { ip: "Unknown", loc: "Unknown", pin: "Unknown", isp: "Unknown" };
@@ -580,6 +580,42 @@
     };
 
     // ☁️ OWNER / DEVELOPER 1-CLICK SERVER SWITCHER MODAL (Cloudflare <-> Apps Script)
+    function notifyParentServerModeSwitch(mode, extraFields) {
+      if (!(window.parent && window.parent !== window)) return false;
+      const msg = Object.assign({ type: 'mzp_server_mode_changed', mode: mode }, extraFields || {});
+      const allowedParents = [window.location.origin, 'https://lavkush-dashboards.github.io'];
+      let posted = false;
+      allowedParents.forEach(function(orig, i) {
+        if (orig && allowedParents.indexOf(orig) === i) {
+          try { window.parent.postMessage(msg, orig); posted = true; } catch (e) {}
+        }
+      });
+      return posted;
+    }
+
+    function offerOwnerEmergencyAppsScriptSwitch(errMsg) {
+      const isOwner = localStorage.getItem('isOwnerOrDev') === '1';
+      const hasShellParent = !!(window.parent && window.parent !== window);
+      if (!isOwner || !hasShellParent) {
+        Swal.fire('सर्वर त्रुटि', errMsg, 'error');
+        return;
+      }
+      Swal.fire({
+        title: 'सर्वर स्विच त्रुटि',
+        html: '<p style="font-size:13px; color:#334155;">' + clientEscapeHtml(errMsg) + '</p>' +
+              '<p style="font-size:12px; color:#92400e; background:#fef3c7; padding:8px; border-radius:8px;">यदि Cloudflare में कोई बग आ गया है, तो आप तुरंत अपने इस डिवाइस को Iframe में Apps Script पर खोल सकते हैं।</p>',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: '⚡ Apps Script (Iframe) में खोलें',
+        cancelButtonText: 'बंद करें',
+        confirmButtonColor: '#d97706'
+      }).then(function(choice) {
+        if (!choice.isConfirmed) return;
+        showP('Apps Script (Iframe) लोड हो रहा है...');
+        notifyParentServerModeSwitch('apps_script', { localEmergency: true });
+      });
+    }
+
     window.openServerSwitchModal = function() {
       const mob = (localStorage.getItem('uM') || '').trim(), pin = getStoredPin() || '', dId = getDevID();
       showP('सर्वर स्थिति जांची जा रही है...');
@@ -607,10 +643,14 @@
             return;
           }
 
+          let switchHint = targetMode === 'apps_script'
+            ? '<div style="font-size:11.5px; color:#475569; margin-top:8px; background:#f8fafc; padding:7px; border-radius:8px;">Apps Script Iframe में खुलने पर ऊपर का नोटिफिकेशन नहीं दिखेगा। वापस Cloudflare पर आने के लिए <b>?server=cloudflare</b> खोलें (या Apps Script में Switch बटन उपयोग करें)।</div>'
+            : '';
+
           Swal.fire({
             title: '🔄 1-Click Server Switch',
             html: '<div style="margin:8px 0 12px 0;">' + curBadge + '</div>' +
-                  '<div style="font-size:12.5px; color:#334155; line-height:1.5;">क्या आप सभी यूज़र्स के लिए सर्वर को <b>' + (targetMode === 'apps_script' ? 'Apps Script (Backup)' : 'Cloudflare (Fast)') + '</b> पर स्विच करना चाहते हैं?</div>' + metaLine,
+                  '<div style="font-size:12.5px; color:#334155; line-height:1.5;">क्या आप सभी यूज़र्स के लिए सर्वर को <b>' + (targetMode === 'apps_script' ? 'Apps Script (Backup)' : 'Cloudflare (Fast)') + '</b> पर स्विच करना चाहते हैं?</div>' + switchHint + metaLine,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: targetMode === 'apps_script' ? '⚡ Apps Script पर स्विच करें' : '☁️ Cloudflare पर स्विच करें',
@@ -624,36 +664,41 @@
                 hideP();
                 if (!secCheck(swRes)) return;
                 if (swRes && swRes.success) {
+                  let newMode = swRes.mode === 'apps_script' ? 'apps_script' : 'cloudflare';
+                  let hasParentShell = !!(window.parent && window.parent !== window);
                   Swal.fire('सफल', 'सर्वर मोड सफलतापूर्वक बदल गया है! ऐप अब नए सर्वर पर लोड होगा।', 'success').then(function() {
                     try {
-                      if (window.parent && window.parent !== window) {
-                        const msg = { type: 'mzp_server_mode_changed', mode: swRes.mode };
-                        const allowedParents = [window.location.origin, 'https://lavkush-dashboards.github.io'];
-                        allowedParents.forEach(function(orig, i) {
-                          if (orig && allowedParents.indexOf(orig) === i) {
-                            try { window.parent.postMessage(msg, orig); } catch (e) {}
-                          }
-                        });
-                        setTimeout(function() { try { location.reload(); } catch (e) {} }, 900);
+                      if (hasParentShell) {
+                        if (newMode === 'apps_script') {
+                          // Never call location.reload() inside iframe when switching to Apps Script — parent index.html swaps frame.src cleanly
+                          showP('Apps Script (Iframe) लोड हो रहा है...');
+                          notifyParentServerModeSwitch('apps_script', { updatedAt: swRes.updatedAt || '', localEmergency: false });
+                          setTimeout(function() {
+                            try { hideP(); } catch (e) {}
+                          }, 8000);
+                        } else {
+                          notifyParentServerModeSwitch('cloudflare', { updatedAt: swRes.updatedAt || '', localEmergency: false });
+                          setTimeout(function() { try { location.reload(); } catch (e) {} }, 900);
+                        }
                       } else {
                         location.reload();
                       }
                     } catch (e) { location.reload(); }
                   });
                 } else {
-                  Swal.fire('त्रुटि', (swRes && swRes.msg) ? swRes.msg : 'सर्वर स्विच विफल रहा!', 'error');
+                  offerOwnerEmergencyAppsScriptSwitch((swRes && swRes.msg) ? swRes.msg : 'सर्वर स्विच विफल रहा!');
                 }
               })
               .withFailureHandler(function(err) {
                 hideP();
-                Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'सर्वर स्विच नहीं हो सका।', 'error');
+                offerOwnerEmergencyAppsScriptSwitch((err && err.message) ? err.message : 'सर्वर स्विच नहीं हो सका।');
               })
               .setServerModeStatus(targetMode, mob, pin, dId);
           });
         })
         .withFailureHandler(function(err) {
           hideP();
-          Swal.fire('सर्वर त्रुटि', (err && err.message) ? err.message : 'सर्वर स्थिति नहीं मिल सकी।', 'error');
+          offerOwnerEmergencyAppsScriptSwitch((err && err.message) ? err.message : 'सर्वर स्थिति नहीं मिल सकी।');
         })
         .getServerModeStatus(mob, pin, dId);
     };
@@ -1880,7 +1925,7 @@
           setTimeout(() => {
             if (curGen !== window._panelRenderGen) return;
             if (typeof switchAdminView === 'function') switchAdminView('roles'); else hideP();
-          }, 100);
+          }, 0);
           gwEmitEvent('panelLoaded', { panel: 'admin' });
         }).withFailureHandler(err => {
           if (curGen !== window._panelRenderGen) return;
@@ -1900,7 +1945,7 @@
             setTimeout(() => {
               if (curGen !== window._panelRenderGen) return;
               if (typeof switchDistrict === 'function') switchDistrict(allowed[0]); else hideP();
-            }, 100);
+            }, 0);
           } else hideP();
           gwEmitEvent('panelLoaded', { panel: 'user' });
         }).withFailureHandler(err => {
